@@ -46,8 +46,23 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3001",
     ]
 
-    # File Storage
+    # File Storage. "local" = STORAGE_DIR on disk (default). "s3" = an S3-compatible bucket
+    # (Cloudflare R2, AWS S3, MinIO) for hosts whose disk is wiped on restart (Render free tier).
+    STORAGE_BACKEND: Literal["local", "s3"] = "local"
     STORAGE_DIR: str = "./storage"
+    S3_ENDPOINT_URL: str = ""  # R2: https://<account-id>.r2.cloudflarestorage.com
+    S3_BUCKET: str = ""
+    S3_REGION: str = "auto"
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_PREFIX: str = ""
+
+    # Operations
+    # "json" = one JSON object per log line (production); "text" = human-readable (development).
+    LOG_FORMAT: Literal["json", "text"] = "text"
+    LOG_LEVEL: str = "INFO"
+    # Longest a single SQL statement may run before Postgres cancels it. 0 = no limit.
+    DB_STATEMENT_TIMEOUT_MS: int = 30000
     # One uploaded document (PDF/DOCX). Lab reports with figures are often well over 10 MB.
     MAX_FILE_SIZE_MB: int = 25
     # Photographed or scanned answer sheets: pages per submission and size of one page image.

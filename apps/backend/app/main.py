@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.logging_config import RequestLogMiddleware, setup_logging
 from app.routers import (
     ai_router,
     analytics_router,
@@ -22,17 +24,23 @@ from app.routers import (
     submissions_router,
 )
 
-logging.basicConfig(level=logging.INFO)
+setup_logging()
 logger = logging.getLogger("dexa-backend")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.services import grading_jobs
+
     logger.info("Initializing Dexa Assessment FastAPI Backend...")
     # Schema management is strictly handled by Alembic migrations.
     # No auto-creation via Base.metadata.create_all to ensure reproducible schemas.
+    # Drafts that were running when the previous process died are reported as failed.
+    await asyncio.to_thread(grading_jobs.recover_interrupted)
     yield
     logger.info("Shutting down Dexa Assessment Backend...")
+    # Running drafts end as failed with a clear message instead of disappearing.
+    await grading_jobs.shutdown()
 
 
 # In production the backend is reachable from the internet (tunnel / VPS): do not publish
@@ -63,11 +71,13 @@ app.add_middleware(
 # Every response travels from this machine through the tunnel: compress JSON and documents.
 # Server-sent events (AI draft progress) are excluded by Starlette, so they still stream.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+# Outermost: one structured log line per request (no bodies), X-Request-ID on every response.
+app.add_middleware(RequestLogMiddleware)
 
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Global unhandled error: {exc}", exc_info=exc)
+    logger.error("Global unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse(
         status_code=500,
         content={"error": "Terjadi kesalahan internal server.", "detail": str(exc) if settings.ENVIRONMENT != "production" else None},
