@@ -1,0 +1,76 @@
+name: Deploy backend
+
+# Runs after CI finishes green on a push to master (or by hand). Optional: without the
+# RENDER_DEPLOY_HOOK_URL secret the job explains that it skipped, and does not fail.
+#
+# Setup (repository Settings → Secrets and variables → Actions):
+#   secret   RENDER_DEPLOY_HOOK_URL  Render → service → Settings → Deploy Hook
+#   variable BACKEND_HEALTH_URL      public backend base URL, e.g. https://dexa-backend.onrender.com
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to Render and smoke test
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice title=Deploy skipped::Secret RENDER_DEPLOY_HOOK_URL belum diset. Lihat docs/devops/DEPLOYMENT.md."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger Render deploy
+        if: steps.config.outputs.deploy == 'true'
+        run: |
+          echo "Deploying commit $COMMIT"
+          curl -fsS -X POST "$DEPLOY_HOOK" -o /dev/null
+
+      - name: Smoke test /health and /ready
+        if: steps.config.outputs.deploy == 'true'
+        run: |
+          if [ -z "$HEALTH_URL" ]; then
+            echo "::notice title=Smoke test skipped::Variable BACKEND_HEALTH_URL belum diset."
+            exit 0
+          fi
+          base="${HEALTH_URL%/}"
+          # Render builds and swaps the instance in a few minutes; give it time before polling.
+          sleep 90
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$base/health" | grep -q '"status":"ok"'; then
+              echo "Liveness OK (attempt $attempt)"
+              ready=$(curl -sS --max-time 15 -o /tmp/ready.json -w '%{http_code}' "$base/ready" || true)
+              cat /tmp/ready.json 2>/dev/null; echo
+              if [ "$ready" = "200" ]; then
+                echo "Readiness OK"
+                exit 0
+              fi
+              echo "Readiness HTTP $ready; retrying"
+            fi
+            sleep 20
+          done
+          echo "::error::Backend did not become ready within ~12 minutes after deploy."
+          exit 1
