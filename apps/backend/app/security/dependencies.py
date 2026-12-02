@@ -66,6 +66,10 @@ def extract_token(request: Request, creds: HTTPAuthorizationCredentials | None =
 
 
 UPLOAD_SCOPE = "upload"
+# What an upload ticket may open. The frontend (BFF) issues one per upload.
+UPLOAD_PURPOSES = ("submission", "scan-page", "reference-document")
+# A ticket lives at most this long (the BFF issues 300 s; the margin covers clock skew).
+UPLOAD_TICKET_MAX_SECONDS = 300 + 60
 
 
 def get_current_user(
@@ -77,30 +81,84 @@ def get_current_user(
     Authenticate request via JWT token and resolve against database.
     Strictly rejects invalid signatures, expired tokens, invalid claims,
     and nonexistent users. Never fabricates dummy in-memory users.
-    Scoped tokens (see ``get_upload_user``) are refused here.
+    Scoped tokens (upload tickets, see ``upload_user``) are refused here.
     """
-    return _authenticate(request, creds, db, allow_upload_scope=False)
+    return _authenticate(request, creds, db)
 
 
-def get_upload_user(
-    request: Request,
-    creds: HTTPAuthorizationCredentials | None = Depends(security_bearer),
-    db: Session = Depends(get_db),
-) -> User:
-    """Like ``get_current_user``, but also accepts an upload ticket for this exact path.
+def upload_user(purpose: str) -> Callable:
+    """Dependency like ``get_current_user`` that also accepts an upload ticket for ``purpose``.
 
     Vercel caps a request body that passes through the frontend at about 4.5 MB, so the
-    browser uploads large files straight to the backend. It gets a short-lived ticket
-    (``scope: upload``, ``path``) from the frontend for that one upload, not its session.
+    browser uploads large files straight to the backend (``BACKEND_PUBLIC_URL``). It gets a
+    ticket from the BFF for that one upload instead of its session: signed with
+    ``INTERNAL_API_SECRET``, valid for 5 minutes, bound to the user (``sub``), the upload
+    ``purpose``, the ``assignmentId`` and the exact request ``path``. A normal session token
+    still works here, so local setups without ``BACKEND_PUBLIC_URL`` keep going through the BFF.
     """
-    return _authenticate(request, creds, db, allow_upload_scope=True)
+    if purpose not in UPLOAD_PURPOSES:
+        raise ValueError(f"Unknown upload purpose: {purpose}")
+
+    def dependency(
+        request: Request,
+        creds: HTTPAuthorizationCredentials | None = Depends(security_bearer),
+        db: Session = Depends(get_db),
+    ) -> User:
+        return _authenticate(request, creds, db, upload_purpose=purpose)
+
+    return dependency
+
+
+def max_body_bytes(limit: Callable[[], int], file_limit_mb: Callable[[], int]) -> Callable:
+    """Refuse a request whose declared body is larger than ``limit()`` before reading it.
+
+    Upload endpoints read the whole file into memory; checking Content-Length first means an
+    oversized upload costs nothing. ``limit`` includes room for multipart framing; the message
+    names ``file_limit_mb``, the limit people actually know. The endpoint still checks the real
+    size of each file.
+    """
+
+    def dependency(request: Request) -> None:
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > limit():
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Ukuran unggahan melebihi batas {file_limit_mb()} MB per berkas.",
+            )
+
+    return dependency
+
+
+def _check_upload_ticket(request: Request, payload: dict, purpose: str | None) -> None:
+    """A ticket opens one upload endpoint, for one purpose and one assignment, briefly."""
+    issued, expires = payload.get("iat"), payload.get("exp")
+    lifetime_ok = (
+        isinstance(issued, int | float)
+        and isinstance(expires, int | float)
+        and 0 < expires - issued <= UPLOAD_TICKET_MAX_SECONDS
+    )
+    assignment_id = request.path_params.get("assignment_id")
+    valid = (
+        purpose is not None
+        and payload.get("scope") == UPLOAD_SCOPE
+        and payload.get("purpose") == purpose
+        and payload.get("path") == request.url.path
+        and (assignment_id is None or payload.get("assignmentId") == assignment_id)
+        and lifetime_ok
+    )
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token unggah tidak berlaku untuk permintaan ini",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 def _authenticate(
     request: Request,
     creds: HTTPAuthorizationCredentials | None,
     db: Session,
-    allow_upload_scope: bool,
+    upload_purpose: str | None = None,
 ) -> User:
     token = extract_token(request, creds)
     if not token:
@@ -118,15 +176,8 @@ def _authenticate(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    scope = payload.get("scope")
-    if scope is not None:
-        # A ticket opens one upload endpoint and nothing else.
-        if not (allow_upload_scope and scope == UPLOAD_SCOPE and payload.get("path") == request.url.path):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token unggah tidak berlaku untuk permintaan ini",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    if payload.get("scope") is not None:
+        _check_upload_ticket(request, payload, upload_purpose)
 
     user_id = payload.get("sub") or payload.get("id")
     if not user_id:

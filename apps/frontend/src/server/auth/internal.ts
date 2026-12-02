@@ -40,16 +40,33 @@ export function signInternalToken(user?: { id?: string; role?: string }): string
 }
 
 /** How long an upload ticket stays valid. It is checked when the upload starts, not when it ends. */
-export const UPLOAD_TICKET_SECONDS = 600;
+export const UPLOAD_TICKET_SECONDS = 300;
+
+/** What a ticket may upload, the backend path it opens, and who may ask for it. */
+export const UPLOAD_PURPOSES = {
+  submission: { suffix: "submissions", role: "MAHASISWA" },
+  "scan-page": { suffix: "submissions/ocr-scan", role: "MAHASISWA" },
+  "reference-document": { suffix: "reference-documents", role: "DOSEN" },
+} as const;
+
+export type UploadPurpose = keyof typeof UPLOAD_PURPOSES;
+
+export function uploadPath(purpose: UploadPurpose, classId: string, assignmentId: string): string {
+  return `/classes/${classId}/assignments/${assignmentId}/${UPLOAD_PURPOSES[purpose].suffix}`;
+}
 
 /**
- * A short-lived token that lets the browser POST to exactly one backend path.
+ * A short-lived token that lets the browser POST one upload straight to the backend.
  *
  * Vercel caps a request body that passes through a function at about 4.5 MB, so large
- * documents go straight to the backend. The browser never sees the session token: the
- * backend accepts this ticket only on `path` (see get_upload_user in the backend).
+ * files go straight to the backend. The browser never sees the session token. The ticket is
+ * signed with INTERNAL_API_SECRET, lives 5 minutes and is bound to the user, the purpose,
+ * the assignment and the exact backend path (checked by `upload_user` in the backend).
  */
-export function signUploadTicket(user: { id: string; role?: string }, path: string): string {
+export function signUploadTicket(
+  user: { id: string; role?: string },
+  target: { purpose: UploadPurpose; classId: string; assignmentId: string },
+): string {
   const secret = resolveAuthSecret();
   if (!secret) {
     throw new Error("INTERNAL_API_SECRET belum dikonfigurasi; tidak dapat menandatangani token unggah.");
@@ -61,7 +78,10 @@ export function signUploadTicket(user: { id: string; role?: string }, path: stri
       id: String(user.id),
       role: user.role,
       scope: "upload",
-      path,
+      purpose: target.purpose,
+      classId: target.classId,
+      assignmentId: target.assignmentId,
+      path: uploadPath(target.purpose, target.classId, target.assignmentId),
       iat: now,
       exp: now + UPLOAD_TICKET_SECONDS,
       iss: "dexa-backend",

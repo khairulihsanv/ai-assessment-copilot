@@ -1,4 +1,5 @@
 import hashlib
+import logging
 from typing import Any
 
 from fastapi import (
@@ -38,10 +39,13 @@ from app.schemas.assignment_schemas import (
     CreateAssignmentSchema,
     UpdateAssignmentSchema,
 )
-from app.security.dependencies import get_current_user
+from app.config import settings
+from app.security.dependencies import get_current_user, max_body_bytes, upload_user
 from app.services.chunker_service import chunk_text
 from app.services.extractor_service import extract_text_from_buffer
 from app.services.storage_service import storage
+
+logger = logging.getLogger(__name__)
 
 assignments_router = APIRouter(tags=["assignments"])
 
@@ -87,7 +91,7 @@ def process_document_version_background(db_session_factory, version_id: str):
         db.commit()
     except Exception as e:
         db.rollback()
-        print(f"[Document Processing Error]: {e}")
+        logger.warning("Reference document processing failed for version %s", version_id, exc_info=True)
         try:
             ver = db.query(DocumentVersion).filter(DocumentVersion.id == version_id).first()
             if ver:
@@ -627,8 +631,10 @@ async def upload_reference_document(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     sourceType: str = Form("MATERIAL"),
-    current_user: User = Depends(get_current_user),
+    # Reference documents may come straight from the browser with an upload ticket.
+    current_user: User = Depends(upload_user("reference-document")),
     db: Session = Depends(get_db),
+    _size: None = Depends(max_body_bytes(lambda: (settings.MAX_FILE_SIZE_MB + 1) * 1024 * 1024, lambda: settings.MAX_FILE_SIZE_MB)),
 ):
     cls = db.query(Class).filter(Class.id == class_id).first()
     if not cls:
@@ -653,8 +659,11 @@ async def upload_reference_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
     file_bytes = await file.read()
-    if len(file_bytes) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ukuran file maksimal 10MB")
+    if len(file_bytes) > settings.MAX_FILE_SIZE_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ukuran file maksimal {settings.MAX_FILE_SIZE_MB}MB",
+        )
 
     checksum = hashlib.sha256(file_bytes).hexdigest()
     object_key = storage.save_sync(file.filename or "document.pdf", file_bytes)

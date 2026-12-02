@@ -9,27 +9,8 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { useUploadProgress } from "@/hooks/useUploadProgress";
 import { fileSizeToString, MAX_FILE_SIZE, MAX_FILE_SIZE_MB } from "@/shared/utils";
-import { getErrorMessage } from "@/shared/utils/api-error";
+import { resolveUploadTarget } from "@/shared/utils/upload-ticket";
 import { ScanSubmissionPanel } from "./scan-submission-panel";
-
-/** Where to upload a file directly, or null to go through the /api route (local setups). */
-async function getUploadTicket(
-  classId: string,
-  assignmentId: string,
-): Promise<{ url: string; token: string } | null> {
-  const res = await fetch("/api/upload-ticket", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ classId, assignmentId }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(getErrorMessage(data, "Gagal menyiapkan unggahan"));
-  }
-  return typeof data.url === "string" && typeof data.token === "string"
-    ? { url: data.url, token: data.token }
-    : null;
-}
 
 interface SubmissionUploaderProps {
   classId: string;
@@ -152,17 +133,13 @@ export function SubmissionUploader({
 
         // In production the file goes straight to the backend: a Vercel function only
         // accepts about 4.5 MB, while lab reports are allowed up to MAX_FILE_SIZE_MB.
-        const ticket = await getUploadTicket(classId, assignmentId);
-        if (ticket) {
-          await startUpload({
-            url: ticket.url,
-            body: formData,
-            isFormData: true,
-            headers: { Authorization: `Bearer ${ticket.token}` },
-          });
-        } else {
-          await startUpload({ url, body: formData, isFormData: true });
-        }
+        const target = await resolveUploadTarget(classId, assignmentId, "submission", url);
+        await startUpload({
+          url: target.url,
+          body: formData,
+          isFormData: true,
+          headers: target.headers,
+        });
       } else {
         if (!textContent.trim()) {
           setErrorMessage("Teks jawaban tidak boleh kosong.");
