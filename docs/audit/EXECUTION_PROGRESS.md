@@ -50,3 +50,54 @@ Semua temuan di `INITIAL_AUDIT.md` masih terbuka: 1 CRITICAL, 6 HIGH, 22 MEDIUM,
 1. Konfirmasi ke pemilik repo bahwa password Neon sudah di-reset (SEC-01). Bila belum, tandai BLOCKED dan lanjutkan item lain.
 2. Hapus `scratch/` dari repo dan tambahkan pemindaian secret (mis. gitleaks) di CI.
 3. Kerjakan SEC-03 … SEC-09, SEC-12, SEC-13 sesuai urutan di `INITIAL_AUDIT.md` §6.
+
+---
+
+## Sesi 2 — CI/CD dan deployment frontend/backend terpisah
+
+- Tanggal: 3 Desember 2026
+- Branch: `devops/sesi-2` (dibuat dari `audit/sesi-1`, karena PR #8 belum di-merge)
+- Status: **SELESAI DI LOKAL**, CI di PR menunggu PR dibuat (lihat "BLOCKED")
+- Catatan urutan: prompt Sesi 2 ternyata berfokus DevOps, bukan keamanan seperti usulan di `INITIAL_AUDIT.md` §6. Item keamanan yang tumpang tindih dikerjakan: `scratch/` dihapus (SEC-01 di kode), gitleaks di CI, SEC-10 (`npm audit`), BUG-08 (batas dokumen acuan), PERF-03 (cek ukuran sebelum dibaca, untuk endpoint unggah).
+
+### File yang diubah
+- CI/CD: `.github/workflows/ci.yml` (dirombak), `.github/workflows/deploy-backend.yml` (baru), `.gitleaks.toml` (baru), `vitest.config.ts`
+- Dependensi: `apps/frontend/package.json`, `packages/contracts/package.json`, `package-lock.json`
+- Backend: `app/security/dependencies.py` (tiket unggah per tujuan, `max_body_bytes`), `app/routers/submissions.py`, `app/routers/assignments.py`, `app/routers/health.py` (`/ready`), `app/services/grading_jobs.py` (catatan job, shutdown, recovery), `app/services/storage_service.py` (adapter S3), `app/logging_config.py` (baru), `app/main.py`, `app/config.py`, `app/database.py`, `docker-entrypoint.sh`, `Procfile`, `requirements.txt` (`boto3`), `.env.example`
+- Frontend: `src/app/api/upload-ticket/route.ts`, `src/server/auth/internal.ts`, `src/shared/utils/upload-ticket.ts` (baru), `components/features/submission-uploader.tsx`, `components/features/scan-submission-panel.tsx`, `.env.example`
+- Tes: `apps/backend/tests/test_submissions_upload.py`, `apps/backend/tests/test_ops_readiness.py` (baru), `tests/upload-ticket.test.ts` (baru)
+- Deploy & dokumen: `render.yaml`, `README.md`, `docs/devops/CICD.md`, `docs/devops/DEPLOYMENT.md`, `docs/devops/ROLLBACK.md` (baru)
+- Dihapus: `scratch/` (7 file, termasuk kredensial SEC-01)
+
+### Perintah yang dijalankan dan hasilnya
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q -p no:cacheprovider` (kontainer Python 3.12 + `pgvector/pgvector:pg16` sementara) | PASS — `139 passed` (sebelumnya 121; +18 tes baru) |
+| `python -m mypy app --config-file mypy.ini` | PASS — 0 issue, 43 file |
+| `npm run build -w packages/contracts` (zod 4) | PASS |
+| `npm run typecheck -w packages/contracts -w apps/frontend` | PASS |
+| `npx vitest run` | PASS — 7 file, 43 tes (3 file tes backend TS lama dikeluarkan, lihat DEBT-01) |
+| `npx biome lint apps/frontend packages/contracts` | PASS — 0 error, 35 peringatan |
+| `npm run build -w apps/frontend` (bersih) | PASS |
+| `npm audit --omit=dev --audit-level=high` | PASS — 0 kerentanan (sebelumnya 2 critical, 10 high) |
+| `gitleaks dir` v8.21.2 (Docker) dengan `.gitleaks.toml` | PASS untuk file ter-track; 2 temuan hanya di `.env` lokal (tidak ter-track, berisi secret sungguhan, tidak ada di CI) |
+| CI GitHub Actions di PR | **BELUM JALAN** — PR belum dibuat saat entri ini ditulis |
+| Deploy ke Render / smoke test CD | **BLOCKED** — butuh akun Render dan secret `RENDER_DEPLOY_HOOK_URL` |
+
+Tes unggah langsung yang ditambahkan (semua lulus): tiket valid, tiket kedaluwarsa, tiket berumur terlalu panjang, tiket milik user lain (tidak terdaftar → 403), tiket untuk assignment lain (401), tujuan salah (401), tiket dokumen acuan untuk dosen (202) vs mahasiswa (403), berkas di atas `MAX_FILE_SIZE_MB` (413 sebelum dibaca, 400 bila lolos cek Content-Length).
+
+### Temuan yang belum selesai
+- Semua temuan `INITIAL_AUDIT.md` di luar cakupan sesi ini masih terbuka, termasuk SEC-01 (rotasi password Neon oleh pemilik), BUG-01 (edit rubrik 405), BUG-02 (tarik rilis tanpa UI), UX-01.
+- UI dokumen acuan dosen belum ada (UX-02). Backend dan tiket unggahnya sudah siap.
+- Biome *format* belum dicek di CI (CRLF, DEBT-05). `apps/backend/src` dan sisa Prisma masih ada (DEBT-01/02).
+- Smoke test CD tidak bisa memastikan instance baru sudah aktif (keterbatasan Deploy Hook Render).
+
+### BLOCKED / NOT TESTED
+- **BLOCKED**: deploy ke Render, CD otomatis, bucket R2 (butuh akun pemilik). Rotasi password Neon (SEC-01).
+- **NOT TESTED**: unggah langsung ke backend produksi dari browser dengan tiket baru (belum di-deploy), adapter S3 terhadap bucket sungguhan (diuji dengan klien palsu), graceful shutdown pada kontainer sungguhan (diuji di level fungsi/pytest).
+
+### Langkah pertama sesi berikutnya (Sesi 3)
+1. Pastikan PR Sesi 2 hijau di CI dan sudah di-merge (beserta PR #8). Bila CI merah, perbaiki dulu.
+2. Setelah merge, rebuild backend produksi dan isi env baru bila perlu (`LOG_FORMAT=json`, `SEED_DEMO=false`). Frontend lama dan backend baru tidak cocok untuk unggahan langsung (tiket lama tanpa `purpose` ditolak), jadi deploy frontend dan backend berdekatan.
+3. Lanjutkan sesuai prompt Sesi 3.
