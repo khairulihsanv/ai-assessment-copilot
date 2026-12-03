@@ -36,7 +36,7 @@ from app.models.models import (
     User,
 )
 from app.schemas.submission_schemas import FinalizeSchema, RevertFinalizeSchema
-from app.security.dependencies import get_current_user, get_upload_user
+from app.security.dependencies import get_current_user, max_body_bytes, upload_user
 from app.services import grading_jobs
 from app.services.embedding_service import generate_embedding_result
 from app.services.evaluator_service import (
@@ -83,6 +83,10 @@ def _resolve_page_ref(user_id: str, assignment_id: str, ref: str) -> str | None:
 
 def _max_upload_bytes() -> int:
     return settings.MAX_FILE_SIZE_MB * 1024 * 1024
+
+
+# Multipart framing and form fields around the file itself.
+UPLOAD_OVERHEAD_BYTES = 1024 * 1024
 
 
 @submissions_router.get("/classes/{class_id}/assignments/{assignment_id}/submissions")
@@ -221,8 +225,10 @@ async def ocr_scan_preview(
     class_id: str,
     assignment_id: str,
     request: Request,
-    current_user: User = Depends(get_current_user),
+    # Pages may come straight from the browser with an upload ticket (Vercel body limit).
+    current_user: User = Depends(upload_user("scan-page")),
     db: Session = Depends(get_db),
+    _size: None = Depends(max_body_bytes(lambda: max_image_bytes() * max_pages() + UPLOAD_OVERHEAD_BYTES, lambda: settings.SCAN_MAX_IMAGE_MB)),
 ):
     if current_user.role != Role.MAHASISWA:
         raise HTTPException(
@@ -389,8 +395,9 @@ async def submit_assignment(
     assignment_id: str,
     request: Request,
     # Large documents come straight from the browser with an upload ticket (Vercel body limit).
-    current_user: User = Depends(get_upload_user),
+    current_user: User = Depends(upload_user("submission")),
     db: Session = Depends(get_db),
+    _size: None = Depends(max_body_bytes(lambda: _max_upload_bytes() + UPLOAD_OVERHEAD_BYTES, lambda: settings.MAX_FILE_SIZE_MB)),
 ):
     if current_user.role != Role.MAHASISWA:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hanya mahasiswa yang dapat mengumpulkan tugas")
@@ -1286,11 +1293,17 @@ async def grade_submission_stream(
             submission_id,
             lambda j: _draft_job(ctx, j),
             expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * len(ctx.criteria),
+            user_id=current_user.id,
         )
 
     async def event_generator():
         if job is None:
-            yield _sse("done", {"success": True, "aiEvaluation": None})
+            # Nothing running here. If the last draft was cut off by a server stop, say so.
+            interrupted = await run_in_threadpool(grading_jobs.take_interrupted_message, submission_id)
+            if interrupted:
+                yield _sse("error", {"success": False, "message": interrupted})
+            else:
+                yield _sse("done", {"success": True, "aiEvaluation": None})
             return
         sent = 0
         if attach:
@@ -1338,7 +1351,8 @@ async def grade_job_status(
     _load_owned_submission(submission_id, current_user, db)
     job = grading_jobs.get(submission_id)
     if job is None:
-        return {"state": "idle"}
+        interrupted = await run_in_threadpool(grading_jobs.take_interrupted_message, submission_id)
+        return {"state": "failed", "error": interrupted} if interrupted else {"state": "idle"}
     if job.is_running:
         return job.snapshot()
     grading_jobs.forget(submission_id)

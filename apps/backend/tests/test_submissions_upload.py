@@ -295,8 +295,9 @@ def test_file_too_large_rejected(client, setup_upload_env, monkeypatch):
         headers={"Authorization": f"Bearer {env['mhs_token']}"},
         files={"file": ("large.pdf", large_file, "application/pdf")},
     )
-    assert response.status_code == 400
-    assert "10mb" in response.text.lower()
+    # Refused from Content-Length before the body is read (max_body_bytes).
+    assert response.status_code == 413
+    assert "10 mb" in response.text.lower()
 
 
 def test_format_mismatch_rejected(client, setup_upload_env):
@@ -429,24 +430,141 @@ def test_file_download_with_non_latin1_name(client, setup_upload_env):
     assert "filename*=UTF-8''Laporan%20%E2%80%93%20Bab%201%20%E2%9C%93.pdf" in disposition
 
 
+def _ticket(user_id, class_id, assignment_id, purpose="submission", lifetime=300, issued_ago=0, path=None):
+    """An upload ticket as the BFF issues it (apps/frontend/src/server/auth/internal.ts)."""
+    import jwt
+
+    from app.config import settings
+
+    suffix = {"submission": "submissions", "scan-page": "submissions/ocr-scan", "reference-document": "reference-documents"}
+    now = int(datetime.now().timestamp()) - issued_ago
+    payload = {
+        "sub": user_id,
+        "id": user_id,
+        "scope": "upload",
+        "purpose": purpose,
+        "assignmentId": assignment_id,
+        "classId": class_id,
+        "path": path or f"/classes/{class_id}/assignments/{assignment_id}/{suffix[purpose]}",
+        "iat": now,
+        "exp": now + lifetime,
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
+    }
+    return {"Authorization": "Bearer " + jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")}
+
+
+def _pdf_file():
+    return {"file": ("a.pdf", create_valid_pdf_bytes("Jawaban unggah langsung"), "application/pdf")}
+
+
 def test_upload_ticket_opens_only_its_own_path(client, setup_upload_env):
     env = setup_upload_env
-    path = f"/classes/{env['class'].id}/assignments/{env['asg_any'].id}/submissions"
-    ticket = create_access_token({"sub": env["mhs"].id, "role": "MAHASISWA", "scope": "upload", "path": path})
-    headers = {"Authorization": f"Bearer {ticket}"}
+    cid, aid = env["class"].id, env["asg_any"].id
+    path = f"/classes/{cid}/assignments/{aid}/submissions"
+    headers = _ticket(env["mhs"].id, cid, aid)
 
-    ok = client.post(path, headers=headers, files={"file": ("a.pdf", create_valid_pdf_bytes("Jawaban"), "application/pdf")})
+    ok = client.post(path, headers=headers, files=_pdf_file())
     assert ok.status_code == 201, ok.text
 
     # Not a session: every other endpoint refuses it.
     assert client.get("/auth/me", headers=headers).status_code == 401
     assert client.get(path, headers=headers).status_code == 401  # list endpoint uses get_current_user
 
-    other_path = f"/classes/{env['class'].id}/assignments/{env['asg_pdf'].id}/submissions"
-    wrong = client.post(
-        other_path, headers=headers, files={"file": ("a.pdf", create_valid_pdf_bytes("Jawaban"), "application/pdf")}
+    # Bound to its assignment: the same ticket on another assignment's upload is refused.
+    other = client.post(f"/classes/{cid}/assignments/{env['asg_pdf'].id}/submissions", headers=headers, files=_pdf_file())
+    assert other.status_code == 401
+
+
+def test_upload_ticket_for_another_assignment_is_refused(client, setup_upload_env):
+    env = setup_upload_env
+    cid = env["class"].id
+    # Issued for asg_pdf but presented on asg_any (path and assignmentId both disagree).
+    headers = _ticket(env["mhs"].id, cid, env["asg_pdf"].id)
+    response = client.post(f"/classes/{cid}/assignments/{env['asg_any'].id}/submissions", headers=headers, files=_pdf_file())
+    assert response.status_code == 401
+    # A forged path that matches but an assignmentId that does not is refused too.
+    forged = _ticket(
+        env["mhs"].id, cid, env["asg_pdf"].id, path=f"/classes/{cid}/assignments/{env['asg_any'].id}/submissions"
     )
-    assert wrong.status_code == 401
+    response = client.post(f"/classes/{cid}/assignments/{env['asg_any'].id}/submissions", headers=forged, files=_pdf_file())
+    assert response.status_code == 401
+
+
+def test_expired_or_long_lived_upload_ticket_is_refused(client, setup_upload_env):
+    env = setup_upload_env
+    cid, aid = env["class"].id, env["asg_any"].id
+    path = f"/classes/{cid}/assignments/{aid}/submissions"
+
+    expired = _ticket(env["mhs"].id, cid, aid, issued_ago=600)  # expired 5 minutes ago
+    assert client.post(path, headers=expired, files=_pdf_file()).status_code == 401
+
+    long_lived = _ticket(env["mhs"].id, cid, aid, lifetime=3600)  # tickets live 5 minutes at most
+    assert client.post(path, headers=long_lived, files=_pdf_file()).status_code == 401
+
+
+def test_upload_ticket_of_another_user_gives_no_access(client, setup_upload_env):
+    env = setup_upload_env
+    cid, aid = env["class"].id, env["asg_any"].id
+    # A valid ticket, but its owner is not enrolled in the class: the ticket grants nothing extra.
+    headers = _ticket(env["mhs_other"].id, cid, aid)
+    response = client.post(f"/classes/{cid}/assignments/{aid}/submissions", headers=headers, files=_pdf_file())
+    assert response.status_code == 403
+    assert "belum terdaftar" in response.text.lower()
+
+
+def test_upload_ticket_purpose_must_match_the_endpoint(client, setup_upload_env):
+    env = setup_upload_env
+    cid, aid = env["class"].id, env["asg_any"].id
+    # A scan-page ticket presented for a document submission (path forced to match).
+    headers = _ticket(env["mhs"].id, cid, aid, purpose="scan-page", path=f"/classes/{cid}/assignments/{aid}/submissions")
+    response = client.post(f"/classes/{cid}/assignments/{aid}/submissions", headers=headers, files=_pdf_file())
+    assert response.status_code == 401
+
+    # The right purpose opens the scan endpoint (no image sent, so the request itself is refused as 400).
+    scan = _ticket(env["mhs"].id, cid, aid, purpose="scan-page")
+    response = client.post(f"/classes/{cid}/assignments/{aid}/submissions/ocr-scan", headers=scan, data={"pageNumber": "1"})
+    assert response.status_code == 400, response.text
+
+
+def test_reference_document_ticket_is_for_the_class_lecturer(client, setup_upload_env):
+    env = setup_upload_env
+    cid, aid = env["class"].id, env["asg_any"].id
+    path = f"/classes/{cid}/assignments/{aid}/reference-documents"
+
+    lecturer = _ticket(env["dosen"].id, cid, aid, purpose="reference-document")
+    ok = client.post(path, headers=lecturer, files=_pdf_file(), data={"sourceType": "MATERIAL"})
+    assert ok.status_code == 202, ok.text
+
+    student = _ticket(env["mhs"].id, cid, aid, purpose="reference-document")
+    assert client.post(path, headers=student, files=_pdf_file()).status_code == 403
+
+
+def test_direct_upload_larger_than_the_limit_is_refused_before_reading(client, setup_upload_env, monkeypatch):
+    from app.config import settings
+
+    env = setup_upload_env
+    cid, aid = env["class"].id, env["asg_any"].id
+    monkeypatch.setattr(settings, "MAX_FILE_SIZE_MB", 1)
+    big = b"%PDF-1.4\n" + b"0" * (3 * 1024 * 1024)  # 3 MB > 1 MB + 1 MB multipart allowance
+
+    response = client.post(
+        f"/classes/{cid}/assignments/{aid}/submissions",
+        headers=_ticket(env["mhs"].id, cid, aid),
+        files={"file": ("besar.pdf", big, "application/pdf")},
+    )
+    assert response.status_code == 413
+    assert "1 MB" in response.json()["detail"]
+
+    # Just over the file limit but within the multipart allowance: the real size check refuses it.
+    almost = b"%PDF-1.4\n" + b"0" * (1024 * 1024 + 10)
+    response = client.post(
+        f"/classes/{cid}/assignments/{aid}/submissions",
+        headers=_ticket(env["mhs"].id, cid, aid),
+        files={"file": ("besar.pdf", almost, "application/pdf")},
+    )
+    assert response.status_code == 400
+    assert "melebihi batas" in response.text
 
 
 def test_due_date_with_timezone_is_enforced_in_utc(client, setup_upload_env, db_session):

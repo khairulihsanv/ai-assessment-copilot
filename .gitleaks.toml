@@ -1,0 +1,20 @@
+# gitleaks configuration (CI: .github/workflows/ci.yml, security job).
+# Starts from the default rule set and only allowlists what is known not to be a secret.
+title = "Dexa Assessment gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known non-secrets"
+# Rubric fields named answerKey hold answer text, not credentials ("key" trips generic-api-key).
+regexTarget = "line"
+regexes = [
+  '''"?answerKey"?\s*[:=]''',
+]
+# Lockfile integrity hashes and local build output (never committed; .gitignore covers them).
+paths = [
+  '''package-lock\.json$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+]

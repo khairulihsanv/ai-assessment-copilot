@@ -115,11 +115,13 @@ npm run dev -w apps/frontend
    - `INTERNAL_API_SECRET`: nilai acak minimal 32 karakter, sama dengan di Vercel.
    - `CORS_ORIGINS`: `["https://<domain-vercel-anda>"]`.
    - `GROQ_API_KEY`: kalau memakai Groq. Untuk Ollama di server sendiri, ganti `LLM_PROVIDER` menjadi `ollama` dan isi `OLLAMA_BASE_URL`.
+   - `S3_*`: bucket untuk berkas jawaban (mis. Cloudflare R2). Plan gratis Render tidak punya disk persisten, jadi `render.yaml` memakai `STORAGE_BACKEND=s3`.
 3. Migrasi database berjalan otomatis setiap kali layanan dinyalakan.
 
 Catatan:
-- Berkas jawaban disimpan di disk `/var/data`. Disk persisten butuh paket berbayar; tanpa itu, berkas hilang saat layanan restart.
+- Tanpa bucket, berkas di plan gratis hilang setiap restart. Alternatif berbayar: plan `starter` + disk dan `STORAGE_BACKEND=local` (lihat komentar di `render.yaml`).
 - Backend harus berjalan dengan satu worker, karena draf AI berjalan sebagai job di dalam proses.
+- Langkah lengkap, env var per layanan, verifikasi, dan rollback: `docs/devops/DEPLOYMENT.md`, `docs/devops/ROLLBACK.md`. CI/CD: `docs/devops/CICD.md`.
 
 ### Backend gratis dari komputer sendiri (Docker + Tailscale Funnel)
 

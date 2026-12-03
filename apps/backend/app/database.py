@@ -22,6 +22,9 @@ else:
             "max_overflow": 20,
         }
     )
+    if settings.DB_STATEMENT_TIMEOUT_MS > 0:
+        # A runaway query is cancelled by Postgres instead of holding a worker forever.
+        engine_kwargs["connect_args"] = {"options": f"-c statement_timeout={settings.DB_STATEMENT_TIMEOUT_MS}"}
 
 engine = create_engine(db_url, **engine_kwargs)
 

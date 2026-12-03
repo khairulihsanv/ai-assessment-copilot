@@ -31,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { getErrorMessage } from "@/shared/utils/api-error";
+import { forgetUploadTicket, resolveUploadTarget } from "@/shared/utils/upload-ticket";
 
 export interface ScannedPageItem {
   id: string;
@@ -451,10 +452,19 @@ export function ScanSubmissionPanel({
 
       let update: Partial<ScannedPageItem>;
       try {
-        const res = await fetch(
+        // Production: straight to the backend with a short-lived ticket (Vercel body limit).
+        const target = await resolveUploadTarget(
+          classId,
+          assignmentId,
+          "scan-page",
           `/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`,
-          { method: "POST", body: formData },
         );
+        const res = await fetch(target.url, {
+          method: "POST",
+          body: formData,
+          headers: target.headers,
+        });
+        if (res.status === 401) forgetUploadTicket(classId, assignmentId, "scan-page");
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(getErrorMessage(data, "Gagal membaca halaman ini."));
@@ -540,12 +550,21 @@ export function ScanSubmissionPanel({
     });
 
     try {
-      const res = await fetch(`/api/classes/${classId}/assignments/${assignmentId}/submissions`, {
+      // Usually only page references, but pages without one carry their image: go direct.
+      const target = await resolveUploadTarget(
+        classId,
+        assignmentId,
+        "submission",
+        `/api/classes/${classId}/assignments/${assignmentId}/submissions`,
+      );
+      const res = await fetch(target.url, {
         method: "POST",
         body: formData,
+        headers: target.headers,
       });
+      if (res.status === 401) forgetUploadTicket(classId, assignmentId, "submission");
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(getErrorMessage(data, "Gagal menyimpan pengumpulan tugas."));
       }

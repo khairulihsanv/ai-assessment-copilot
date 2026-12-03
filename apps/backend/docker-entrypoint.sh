@@ -31,4 +31,6 @@ if [ "${SEED_DEMO:-false}" = "true" ]; then
 fi
 
 # One worker on purpose: AI drafts run as in-process background jobs (app/services/grading_jobs.py).
-exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-3001}" --workers 1 --proxy-headers
+# Graceful shutdown: running AI drafts are marked failed (lifespan) before the process exits.
+# Access logs come from RequestLogMiddleware (structured, no bodies), so uvicorn's are off.
+exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-3001}" --workers 1 --proxy-headers     --timeout-graceful-shutdown 20 --timeout-keep-alive 30 --no-access-log
