@@ -92,9 +92,9 @@ Frontend tidak punya workflow deploy: Vercel men-deploy sendiri dari integrasi G
 
 | Item | Status | Bukti |
 |---|---|---|
-| Job frontend (lint, typecheck, vitest, build) | PASS lokal; CI di PR ini | `npx biome lint` 0 error / 35 peringatan; typecheck lulus; vitest 7 file, 43 tes lulus; `next build` lulus |
-| Job backend (pytest, mypy) | PASS lokal (kontainer Python 3.12 + pgvector); CI di PR ini | `139 passed`; mypy 0 issue di 43 file |
+| Job frontend (lint, typecheck, vitest, build) | PASS lokal dan CI (PR #9, run #61) | `npx biome lint` 0 error / 35 peringatan; typecheck lulus; vitest 7 file, 43 tes lulus; `next build` lulus |
+| Job backend (pytest, mypy) | PASS lokal (kontainer Python 3.12 + pgvector) dan CI (PR #9, run #61) | `139 passed`; mypy 0 issue di 43 file |
 | `npm audit --omit=dev --audit-level=high` | PASS lokal | `found 0 vulnerabilities` setelah `next` 16.5.0, `zod` 4.6.7, `shadcn` pindah ke devDependencies, `npm audit fix` (dompurify, source-map-js) |
 | gitleaks working tree | PASS lokal untuk file ter-track | `gitleaks dir` (v8.21.2) hanya menemukan `.env` lokal yang tidak ter-track; `scratch/` (berisi SEC-01) dihapus |
-| Job docker, pip-audit, gitleaks di CI | lihat hasil CI di PR | |
+| Job docker, pip-audit, gitleaks di CI | PASS (PR #9, run #61) | https://github.com/khairulihsanv/ai-assessment-copilot/actions/runs/47019789016 — semua job `success` |
 | CD backend ke Render | BLOCKED | butuh akun Render dan secret `RENDER_DEPLOY_HOOK_URL` dari pemilik repo |

@@ -57,7 +57,7 @@ Semua temuan di `INITIAL_AUDIT.md` masih terbuka: 1 CRITICAL, 6 HIGH, 22 MEDIUM,
 
 - Tanggal: 3 Desember 2026
 - Branch: `devops/sesi-2` (dibuat dari `audit/sesi-1`, karena PR #8 belum di-merge)
-- Status: **SELESAI DI LOKAL**, CI di PR menunggu PR dibuat (lihat "BLOCKED")
+- Status: **SELESAI** — PR #9, CI hijau (run #61). Belum di-merge.
 - Catatan urutan: prompt Sesi 2 ternyata berfokus DevOps, bukan keamanan seperti usulan di `INITIAL_AUDIT.md` §6. Item keamanan yang tumpang tindih dikerjakan: `scratch/` dihapus (SEC-01 di kode), gitleaks di CI, SEC-10 (`npm audit`), BUG-08 (batas dokumen acuan), PERF-03 (cek ukuran sebelum dibaca, untuk endpoint unggah).
 
 ### File yang diubah
@@ -82,7 +82,7 @@ Semua temuan di `INITIAL_AUDIT.md` masih terbuka: 1 CRITICAL, 6 HIGH, 22 MEDIUM,
 | `npm run build -w apps/frontend` (bersih) | PASS |
 | `npm audit --omit=dev --audit-level=high` | PASS — 0 kerentanan (sebelumnya 2 critical, 10 high) |
 | `gitleaks dir` v8.21.2 (Docker) dengan `.gitleaks.toml` | PASS untuk file ter-track; 2 temuan hanya di `.env` lokal (tidak ter-track, berisi secret sungguhan, tidak ada di CI) |
-| CI GitHub Actions di PR | **BELUM JALAN** — PR belum dibuat saat entri ini ditulis |
+| CI GitHub Actions di PR #9 (run #61, commit `84c90ad`, https://github.com/khairulihsanv/ai-assessment-copilot/actions/runs/47019789016) | PASS — Detect changes, Frontend, Backend, Security (npm audit, pip-audit, gitleaks), Docker images, CI status: semua `success`, tidak ada langkah yang dilewati. Durasi ±6,5 menit (Docker paling lama) |
 | Deploy ke Render / smoke test CD | **BLOCKED** — butuh akun Render dan secret `RENDER_DEPLOY_HOOK_URL` |
 
 Tes unggah langsung yang ditambahkan (semua lulus): tiket valid, tiket kedaluwarsa, tiket berumur terlalu panjang, tiket milik user lain (tidak terdaftar → 403), tiket untuk assignment lain (401), tujuan salah (401), tiket dokumen acuan untuk dosen (202) vs mahasiswa (403), berkas di atas `MAX_FILE_SIZE_MB` (413 sebelum dibaca, 400 bila lolos cek Content-Length).
@@ -98,6 +98,6 @@ Tes unggah langsung yang ditambahkan (semua lulus): tiket valid, tiket kedaluwar
 - **NOT TESTED**: unggah langsung ke backend produksi dari browser dengan tiket baru (belum di-deploy), adapter S3 terhadap bucket sungguhan (diuji dengan klien palsu), graceful shutdown pada kontainer sungguhan (diuji di level fungsi/pytest).
 
 ### Langkah pertama sesi berikutnya (Sesi 3)
-1. Pastikan PR Sesi 2 hijau di CI dan sudah di-merge (beserta PR #8). Bila CI merah, perbaiki dulu.
+1. Merge PR #8 lalu PR #9 (CI PR #9 sudah hijau). Bila ada commit baru, tunggu CI hijau lagi.
 2. Setelah merge, rebuild backend produksi dan isi env baru bila perlu (`LOG_FORMAT=json`, `SEED_DEMO=false`). Frontend lama dan backend baru tidak cocok untuk unggahan langsung (tiket lama tanpa `purpose` ditolak), jadi deploy frontend dan backend berdekatan.
 3. Lanjutkan sesuai prompt Sesi 3.
