@@ -154,6 +154,9 @@ class RubricCriterion(Base):
     position = Column(Integer, nullable=False, default=0, server_default="0")
     expectedAnswer = Column(String, nullable=True)
 
+    # Optional: question numbers this criterion is about ("1, 2a"), written by the lecturer. Never guessed.
+    questionRefs = Column(String, nullable=True)
+
     answerKey = Column(Text, nullable=True)
     material = Column(Text, nullable=True)
     answerKeyEmbedding = Column(JsonType, nullable=True)
@@ -263,6 +266,13 @@ class SubmissionPage(Base):
     ocrStatus = Column(String, default="SUCCESS", nullable=False)
     ocrError = Column(Text, nullable=True)
     source = Column(String, default="IMAGE", nullable=False)
+    # How the page was read (rapidocr, vision:<model>, pdf-text), the engine's confidence (0-1; vision gives none),
+    # tokens spent, and how much of the OCR text the student changed. NULL = not known.
+    engine = Column(String, nullable=True)
+    ocrConfidence = Column(Float, nullable=True)
+    ocrTokens = Column(Integer, nullable=True)
+    editRatio = Column(Float, nullable=True)
+    studentEdited = Column(Boolean, nullable=True)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     __table_args__ = (

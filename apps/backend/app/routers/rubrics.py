@@ -7,6 +7,7 @@ from app.models.models import Class, Enrollment, Rubric, RubricCriterion, User
 from app.schemas.rubric_schemas import CreateRubricSchema, UpdateRubricSchema
 from app.security.dependencies import get_current_user
 from app.services.embedding_service import generate_embedding
+from app.services.question_segmenter import clean_refs
 
 rubrics_router = APIRouter(tags=["rubrics"])
 
@@ -56,6 +57,7 @@ def list_rubrics(
                 item["expectedAnswer"] = cr.expectedAnswer
                 item["answerKey"] = cr.answerKey
                 item["material"] = cr.material
+            item["questionRefs"] = cr.questionRefs
             crit_list.append(item)
 
         result.append({
@@ -112,6 +114,7 @@ async def create_rubric(
             expectedAnswer=cr.expectedAnswer,
             answerKey=cr.answerKey,
             material=cr.material,
+            questionRefs=clean_refs(cr.questionRefs),
             answerKeyEmbedding=ak_emb,
             materialEmbedding=mat_emb,
         )
@@ -167,6 +170,7 @@ def get_rubric_detail(
             item["expectedAnswer"] = cr.expectedAnswer
             item["answerKey"] = cr.answerKey
             item["material"] = cr.material
+        item["questionRefs"] = cr.questionRefs
         crit_list.append(item)
 
     return {
@@ -222,6 +226,7 @@ async def update_rubric(
                 expectedAnswer=cr.expectedAnswer,
                 answerKey=cr.answerKey,
                 material=cr.material,
+                questionRefs=clean_refs(cr.questionRefs),
                 answerKeyEmbedding=ak_emb,
                 materialEmbedding=mat_emb,
             )

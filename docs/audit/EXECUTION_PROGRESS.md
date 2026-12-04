@@ -165,3 +165,65 @@ Status: **selesai; CI hijau di PR #10 untuk commit `fc6bbde` (semua job + `CI lu
 1. **Pemilik**: merge PR #10 setelah CI hijau; jalankan migrasi (`alembic upgrade head`) pada database produksi; buat admin pertama dengan CLI; letakkan `data-uji/` (atau tunjukkan lokasinya) bila ingin angka akurasi.
 2. Bila Ollama/Groq tersedia: jalankan `python scripts/eval_ai_accuracy.py --data-dir <folder>` untuk tiap model dan catat hasilnya.
 3. Lanjut ke isi Sesi 4 sesuai dokumen Word.
+
+---
+
+# Sesi 4: Pipeline OCR (preprocessing, struktur soal, fakta per halaman, evaluasi)
+
+Status: **kode dan tes selesai; evaluasi akurasi BLOCKED (tidak ada dataset tulisan tangan).** Dikerjakan di branch yang sama (`claude/beautiful-thompson-zphnym`), jadi PR #10 kini memuat Sesi 2, 3, dan 4. Hasil CI: lihat baris "CI" di tabel di bawah.
+
+## Yang dikerjakan
+
+1. **Preprocessing** (`services/ocr_preprocess.py`): `deskew`, `clahe`, `perspective`, `orient` (coba 180/90/270 bila keyakinan rendah), dipilih lewat `OCR_PREPROCESS`. **Semua mati bawaan**: pengaruhnya pada CER/WER belum terukur, jadi tidak ada yang boleh jadi bawaan. EXIF sudah ada sebelumnya.
+2. **Cek kualitas sebelum OCR** (`OCR_QUALITY_CHECK`, bawaan aktif): terlalu kecil/gelap/buram → halaman `FAILED` + `retake`, pesan khusus, 0 token, gambar tidak disimpan. Ambang konservatif, **belum divalidasi pada foto sungguhan**.
+3. **Struktur soal** (`services/question_segmenter.py`): pembagian per nomor dengan urutan terjaga, ditampilkan ke mahasiswa di layar verifikasi (`question-split-summary.tsx`, `POST /ocr/segment`). Halaman kosong, nomor ganda/hilang, jawaban kosong, teks sebelum nomor pertama dilaporkan, tidak dibuang diam-diam. Pemetaan soal → kriteria hanya dari isian opsional dosen (`questionRefs` di editor rubrik); tidak ada tebakan.
+4. **Fakta per halaman** (migrasi `a7b8c9d0e1f2`, hanya kolom nullable): `engine`, `ocrConfidence`, `ocrTokens`, `editRatio`, `studentEdited`. Dibawa browser dari pratinjau ke kumpul, jadi ditandatangani HMAC server (`ocr_review.sign_meta/verify_meta`); tanda tangan salah/hilang → `NULL`, bukan nilai yang dikirim klien.
+5. **Halaman dosen** (`answer-viewer.tsx`): gambar asli di samping teks, lencana engine/keyakinan/dikoreksi, halaman bermasalah disorot, tab menyebut jumlah halaman "perlu dicek".
+6. **Draf AI** (`ocr_review.apply_to_draft`): halaman tidak andal (keyakinan RapidOCR < 0,85, `[tidak terbaca]`, OCR gagal) → kriteria terkait (menurut `questionRefs`) diberi `needsReview` + catatan; tanpa `questionRefs` semua kriteria ditandai dengan alasan tertulis. Skor model tidak diubah dan tidak diganti angka karangan.
+7. **Evaluasi**: `scripts/eval_ocr.py` (rapidocr / vision groq / vision ollama, dengan dan tanpa preprocessing; CER, WER, akurasi pemisahan soal, detik & token per halaman, kalibrasi keyakinan). Dataset kosong → `STATUS: BLOCKED`, exit 3. `data-uji/ocr/README.md` memuat format; foto dan transkrip asli di `.gitignore`.
+8. **Dokumen**: `docs/ai/OCR_ARCHITECTURE.md`, `docs/ai/OCR_EVALUATION.md`.
+
+Perbaikan yang ditemukan tes sendiri: estimasi kemiringan memakai konvensi sudut OpenCV lama (di OpenCV 5 mengembalikan 90° untuk teks lurus) → dilipat dengan modulo; akurasi pemisahan soal memakai pencocokan serakah → diganti subsequence terpanjang; "2a." tidak dikenal sebagai sub-soal; induk "Soal 1" kosong dilaporkan sebagai jawaban kosong padahal hanya berisi a./b.
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q` (Postgres 16 + pgvector lokal) | **245 passed** (204 sebelumnya; tes lama tidak diubah, 41 baru: `test_ocr_session4.py` + 6 di `test_scan_and_ocr.py`) |
+| `python -m mypy app --config-file mypy.ini` | no issues in 61 source files |
+| `pip-audit -r requirements.txt` | no known vulnerabilities |
+| `npx vitest run` | 77 passed |
+| `tsc --noEmit` (frontend) | bersih |
+| `npx biome lint apps/frontend tests` | 0 error (peringatan lama `noExplicitAny` tidak diubah oleh sesi ini) |
+| `npm run build:frontend` | sukses |
+| `alembic upgrade head` → `downgrade -1` → `upgrade head` pada DB kosong | sukses, head `a7b8c9d0e1f2` |
+| `python scripts/eval_ocr.py` (folder kosong) | `STATUS: BLOCKED` (exit 3) |
+| `python scripts/eval_ocr.py --data <1 halaman sintetis di luar repo>` | berjalan; vision dilaporkan `SKIPPED` dengan alasan (kunci/Ollama tidak ada). Hanya uji kode, angkanya tidak dipakai |
+| CI (PR #10, commit sesi ini) | diisi setelah push |
+
+## Status per item
+
+| Item | Status |
+|---|---|
+| Preprocessing, cek kualitas, pemisahan soal, tanda tangan fakta halaman, penandaan draf, metrik (tes unit, gambar sintetis berlabel) | PASS |
+| API pratinjau/kumpul/rubrik end-to-end (tes) | PASS |
+| UI editor rubrik, panel scan, tampilan dosen | PASS build/typecheck/lint; **NOT TESTED** di browser (tidak dijalankan Playwright pada sesi ini) |
+| Efek tiap langkah preprocessing pada CER/WER | **BLOCKED** (tidak ada dataset) |
+| Akurasi OCR RapidOCR / vision pada tulisan tangan | **BLOCKED** (tidak ada dataset, tidak ada model) |
+| Ketepatan ambang cek kualitas | NOT TESTED (belum ada foto nyata) |
+| Kalibrasi keyakinan, biaya token per halaman | BLOCKED |
+| Rekomendasi `OCR_ENGINE` berdasarkan angka | BLOCKED; bawaan `auto` dipertahankan atas alasan desain (lihat `OCR_EVALUATION.md`) |
+
+## Catatan / risiko
+
+- Pemisah soal heuristik: daftar bernomor berurutan di dalam satu jawaban bisa terbaca sebagai soal baru. Mahasiswa melihat hasilnya dan masalahnya sebelum mengumpulkan; dosen tidak bergantung padanya kecuali mengisi `questionRefs`.
+- Tanpa `questionRefs`, satu halaman buruk menandai semua kriteria "perlu dicek". Itu disengaja (tidak diketahui mana yang terdampak), tetapi bisa terasa berlebihan.
+- `orient` memakai sampai 3 pembacaan RapidOCR tambahan per halaman bermasalah; mati bawaan.
+- Pengumpulan lama punya kolom OCR `NULL`; UI menulis "asal pembacaan tidak tercatat".
+- Jalur PDF berteks + halaman gambar menyimpan engine/keyakinan dari server langsung, tanpa tanda tangan (tidak melewati browser).
+
+## Langkah pertama Sesi 5
+
+1. **Pemilik**: merge PR #10; jalankan `alembic upgrade head` di produksi (dua migrasi baru sejak Sesi 2: `f6a7b8c9d0e1`, `a7b8c9d0e1f2`, keduanya non-destruktif); buat admin pertama dengan CLI; reset kata sandi Neon (SEC-01).
+2. **Pemilik** (bila ingin angka akurasi): siapkan `data-uji/ocr/` sesuai README-nya dan jalankan `scripts/eval_ocr.py` serta `scripts/eval_ai_accuracy.py` di mesin yang punya Ollama/Groq; salin hasil ke `OCR_EVALUATION.md`.
+3. Lanjut ke isi Sesi 5 sesuai dokumen Word.

@@ -56,7 +56,7 @@ from app.services.extractor_service import (
     extract_pages_from_pdf,
     extract_text_from_buffer,
 )
-from app.services import scan_pipeline
+from app.services import ocr_review, question_segmenter, scan_pipeline
 from app.services.ocr_service import (
     InvalidImageFormatError,
     detect_image_format,
@@ -324,6 +324,13 @@ async def ocr_scan_preview(
                 "engine": p.get("engine"),
                 "tokens": p.get("tokens", 0),
                 "error": p.get("error"),
+                "ocrMeta": ocr_review.sign_meta(
+                    current_user.id, assignment_id, str(p["pageNumber"]),
+                    ocr_review.page_meta_from_result({
+                        "engine": p.get("engine"), "confidence": p.get("confidence"), "tokens": p.get("tokens", 0),
+                        "status": p.get("ocrStatus"), "text": p.get("extractedText"),
+                    }),
+                ),
             })
     else:
         for i, (up_file, f_bytes) in enumerate(zip(uploaded_files, file_bytes_list)):
@@ -331,7 +338,7 @@ async def ocr_scan_preview(
             fname = getattr(up_file, "filename", f"page_{page_num}.jpg")
             res = await scan_pipeline.read_image(f_bytes, fname)
             page_ref = None
-            if res.get("width"):
+            if res.get("width") and not res.get("retake"):
                 # Keep the image, so the final submission only has to send this reference.
                 key = await run_in_threadpool(storage.save_sync, f"scan_page_{page_num}.jpg", f_bytes)
                 page_ref = _page_ref(current_user.id, assignment_id, key)
@@ -350,8 +357,18 @@ async def ocr_scan_preview(
                 "tokens": res.get("tokens", 0),
                 "pageRef": page_ref,
                 "error": res.get("error"),
+                "retake": bool(res.get("retake")),
+                "qualityIssues": res.get("qualityIssues") or [],
+                "preprocess": res.get("preprocess") or [],
+                "ocrMeta": ocr_review.sign_meta(
+                    current_user.id, assignment_id, str(page_num),
+                    ocr_review.page_meta_from_result({**res, "text": res["text"]}),
+                ),
             })
 
+    segmentation = question_segmenter.segment_pages(
+        [{"pageNumber": p["pageNumber"], "text": p["confirmedText"] or ""} for p in pages_output]
+    )
     total_text = "\n\n".join(p["extractedText"] for p in pages_output if p["extractedText"]).strip()
     return {
         "success": True,
@@ -359,8 +376,22 @@ async def ocr_scan_preview(
         "totalPages": len(pages_output),
         "totalText": total_text,
         "pages": pages_output,
+        "questions": segmentation,
         "ocr": scan_pipeline.engine_summary(),
     }
+
+
+@submissions_router.post("/ocr/segment")
+def ocr_segment(payload: dict[str, Any], current_user: User = Depends(get_current_user)):
+    """Re-split the (possibly corrected) page texts per question number, for the verification screen."""
+    pages = payload.get("pages")
+    if not isinstance(pages, list) or len(pages) > max_pages():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Daftar halaman tidak valid.")
+    clean = [
+        {"pageNumber": int(p.get("pageNumber") or i + 1), "text": str(p.get("text") or "")[:100_000]}
+        for i, p in enumerate(pages) if isinstance(p, dict)
+    ]
+    return question_segmenter.segment_pages(clean)
 
 
 @submissions_router.get("/ocr/config")
@@ -809,6 +840,11 @@ async def submit_assignment(
                     ocrStatus=pm.get("status", "SUCCESS"),
                     ocrError=pm.get("error"),
                     source=pm.get("source", "IMAGE"),
+                    **ocr_review.resolve_page_record(
+                        ocr_review.verify_meta(current_user.id, assignment_id, str(p_num), pm.get("ocrMeta")),
+                        pm.get("extractedText"),
+                        pm.get("confirmedText"),
+                    ),
                 )
                 db.add(page_rec)
             db.commit()
@@ -829,6 +865,9 @@ async def submit_assignment(
                     ocrStatus=pm.get("ocrStatus", "SUCCESS"),
                     ocrError=pm.get("error"),
                     source=pm.get("source", "PDF_IMAGE_PAGE"),
+                    engine=pm.get("engine"),
+                    ocrConfidence=pm.get("confidence"),
+                    ocrTokens=int(pm.get("tokens") or 0),
                 )
                 db.add(page_rec)
             db.commit()
@@ -944,6 +983,15 @@ def get_submission_detail(
                     "ocrStatus": p.ocrStatus,
                     "ocrError": p.ocrError,
                     "source": p.source,
+                    "engine": p.engine,
+                    "ocrConfidence": p.ocrConfidence,
+                    "editRatio": p.editRatio,
+                    "studentEdited": p.studentEdited,
+                    "flags": ocr_review.page_flags({
+                        "ocrStatus": p.ocrStatus, "engine": p.engine, "ocrConfidence": p.ocrConfidence,
+                        "editRatio": p.editRatio, "confirmedText": p.confirmedText,
+                        "extractedText": p.extractedText, "source": p.source,
+                    }),
                 }
                 for p in (v.pages or [])
             ],
@@ -967,6 +1015,7 @@ def get_submission_detail(
                     "expectedAnswer": cr.expectedAnswer if is_privileged else None,
                     "answerKey": cr.answerKey if is_privileged else None,
                     "material": cr.material if is_privileged else None,
+                    "questionRefs": cr.questionRefs,
                     "rubricId": cr.rubricId,
                 }
                 for cr in sub.assignment.rubric.criteria
@@ -1090,6 +1139,16 @@ class _GradingContext:
             }
             for cr in assignment.rubric.criteria
         ]
+        # Optional question numbers per criterion, written by the lecturer; kept apart from the model's input.
+        self.question_refs: dict[str, str | None] = {cr.id: cr.questionRefs for cr in assignment.rubric.criteria}
+        self.pages: list[dict[str, Any]] = [
+            {
+                "pageNumber": p.pageNumber, "ocrStatus": p.ocrStatus, "engine": p.engine,
+                "ocrConfidence": p.ocrConfidence, "editRatio": p.editRatio, "source": p.source,
+                "extractedText": p.extractedText, "confirmedText": p.confirmedText,
+            }
+            for p in (active_ver.pages or [])
+        ]
         self.rubric_snapshot: dict[str, Any] = {
             "rubricId": assignment.rubric.id,
             "title": assignment.rubric.title,
@@ -1169,7 +1228,7 @@ async def _run_evaluation(
     reference_blocks: list[dict[str, Any]],
     on_progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
-    return await evaluate_submission(
+    result = await evaluate_submission(
         assignment_title=ctx.title,
         assignment_instructions=ctx.instructions,
         assignment_max_score=ctx.max_score,
@@ -1179,6 +1238,15 @@ async def _run_evaluation(
         student_names=ctx.student_names,
         on_progress=on_progress,
     )
+    # Pages the OCR could not read well: mark the related criteria "perlu dicek", never invent a score.
+    summary = ocr_review.apply_to_draft(
+        result["response"],
+        [{**c, "questionRefs": ctx.question_refs.get(c["id"])} for c in ctx.criteria],
+        ctx.pages,
+    )
+    if summary:
+        result["evaluatorConfig"] = {**(result.get("evaluatorConfig") or {}), "ocrReview": summary}
+    return result
 
 
 def _save_evaluation(

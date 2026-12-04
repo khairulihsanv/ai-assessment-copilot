@@ -117,6 +117,15 @@ class Settings(BaseSettings):
     OCR_VISION_MIN_CONFIDENCE: float = 0.85
     # Pages are downscaled to this longest side before the vision model sees them (fewer tokens).
     OCR_VISION_MAX_SIDE: int = 1600
+    # Picture improvement steps, comma separated: orient, deskew, clahe, perspective. Empty = none (default).
+    # A step becomes a default only after scripts/eval_ocr.py shows it lowers the error rate on real photos.
+    OCR_PREPROCESS: str = ""
+    # Ask the student to retake a clearly unusable photo before any OCR or vision tokens are spent.
+    # The thresholds only catch pictures nobody could read; they are not tuned on real student photos.
+    OCR_QUALITY_CHECK: bool = True
+    OCR_MIN_SIDE_PX: int = 400
+    OCR_MIN_BRIGHTNESS: float = 40.0
+    OCR_MIN_SHARPNESS: float = 12.0
 
     # Retrieval & privasi
     EVIDENCE_TOP_K: int = 3

@@ -637,3 +637,118 @@ def test_scan_page_over_the_image_limit_is_refused_with_a_ticket(client, scan_te
         files=[("files", ("besar.jpg", big, "image/jpeg"))],
     )
     assert res.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Session 4: retake gate, signed OCR facts per page, question split, rubric question numbers
+# ---------------------------------------------------------------------------
+
+
+def test_preview_rejects_unreadable_photo_without_storing_it(client, scan_test_env):
+    env = scan_test_env
+    tiny = Image.new("RGB", (120, 90), "white")  # sintetis
+    buf = io.BytesIO()
+    tiny.save(buf, "JPEG")
+    res = client.post(
+        f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions/ocr-scan",
+        headers={"Authorization": f"Bearer {env['mhs_a_token']}"},
+        files=[("files", ("kecil.jpg", buf.getvalue(), "image/jpeg"))],
+    )
+    assert res.status_code == 200
+    page = res.json()["pages"][0]
+    assert page["status"] == "FAILED" and page["retake"] is True and page["pageRef"] is None
+    assert page["tokens"] == 0 and page["error"]
+
+
+def test_preview_returns_question_split(client, scan_test_env):
+    env = scan_test_env
+    res = client.post(
+        f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions/ocr-scan",
+        headers={"Authorization": f"Bearer {env['mhs_a_token']}"},
+        files=[("files", ("a.jpg", create_test_image_bytes("Halaman"), "image/jpeg"))],
+    )
+    body = res.json()
+    assert "segments" in body["questions"] and "issues" in body["questions"]
+    assert body["pages"][0]["ocrMeta"]
+
+
+def test_submit_stores_signed_ocr_facts_and_ignores_forged_ones(client, scan_test_env, db_session):
+    env = scan_test_env
+    base = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions"
+    auth = {"Authorization": f"Bearer {env['mhs_a_token']}"}
+    preview = client.post(
+        f"{base}/ocr-scan", headers=auth, data={"pageNumber": "1"},
+        files=[("files", ("hal.jpg", create_test_image_bytes("Lembar satu"), "image/jpeg"))],
+    )
+    page = preview.json()["pages"][0]
+    original = page["extractedText"]
+    edited = original + " tambahan koreksi mahasiswa yang cukup panjang sekali"
+    res = client.post(
+        base, headers=auth,
+        data={
+            "isScanSubmission": "true",
+            "pages_meta": json.dumps([{
+                "pageNumber": 1, "extractedText": original, "confirmedText": edited, "status": "SUCCESS",
+                "ocrMeta": page["ocrMeta"],
+            }]),
+            "page_ref_1": page["pageRef"],
+        },
+    )
+    assert res.status_code == 201, res.text
+    rec = db_session.query(SubmissionPage).filter(SubmissionPage.submissionVersionId == res.json()["versionId"]).one()
+    assert rec.engine == "rapidocr" and rec.studentEdited is True and rec.editRatio > 0
+    assert rec.ocrConfidence is not None
+
+
+def test_submit_without_or_with_forged_meta_stores_unknown(client, scan_test_env, db_session):
+    env = scan_test_env
+    base = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions"
+    auth = {"Authorization": f"Bearer {env['mhs_a_token']}"}
+    preview = client.post(
+        f"{base}/ocr-scan", headers=auth, data={"pageNumber": "1"},
+        files=[("files", ("hal.jpg", create_test_image_bytes("Lembar satu"), "image/jpeg"))],
+    )
+    page = preview.json()["pages"][0]
+    res = client.post(
+        base, headers=auth,
+        data={
+            "isScanSubmission": "true",
+            "pages_meta": json.dumps([{
+                "pageNumber": 1, "extractedText": page["extractedText"], "confirmedText": "jawaban",
+                "status": "SUCCESS", "ocrMeta": "e30=.forged",
+            }]),
+            "page_ref_1": page["pageRef"],
+        },
+    )
+    assert res.status_code == 201, res.text
+    rec = db_session.query(SubmissionPage).filter(SubmissionPage.submissionVersionId == res.json()["versionId"]).one()
+    assert rec.engine is None and rec.ocrConfidence is None and rec.studentEdited is None
+
+
+def test_segment_endpoint(client, scan_test_env):
+    env = scan_test_env
+    res = client.post(
+        "/ocr/segment",
+        headers={"Authorization": f"Bearer {env['mhs_a_token']}"},
+        json={"pages": [{"pageNumber": 1, "text": "1. satu\n2. dua"}]},
+    )
+    assert res.status_code == 200
+    assert [s["label"] for s in res.json()["segments"]] == ["1", "2"]
+
+
+def test_rubric_question_refs_are_optional_and_normalised(client, scan_test_env):
+    env = scan_test_env
+    auth = {"Authorization": f"Bearer {env['dosen_token']}"}
+    res = client.post(
+        f"/classes/{env['class'].id}/rubrics", headers=auth,
+        json={"title": "Rubrik nomor soal", "criteria": [
+            {"label": "A", "maxScore": 50, "weight": 50, "questionRefs": " 1 ,2a;;x "},
+            {"label": "B", "maxScore": 50, "weight": 50},
+        ]},
+    )
+    assert res.status_code in (200, 201), res.text
+    got = client.get(f"/classes/{env['class'].id}/rubrics/{res.json()['id']}", headers=auth)
+    assert got.status_code == 200, got.text
+    crit = {c["label"]: c for c in got.json()["criteria"]}
+    assert crit["A"]["questionRefs"] == "1, 2a"
+    assert crit["B"]["questionRefs"] is None
