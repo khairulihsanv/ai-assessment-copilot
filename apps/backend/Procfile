@@ -1,1 +1,1 @@
-web: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-3001}
+web: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-3001} --workers 1 --proxy-headers --timeout-graceful-shutdown 30 --timeout-keep-alive 65

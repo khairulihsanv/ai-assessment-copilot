@@ -1,0 +1,80 @@
+# CI/CD
+
+Status per langkah: **PASS** = sudah diverifikasi (lokal atau di CI), **BLOCKED** = butuh akses akun pemilik,
+**NOT TESTED** = ditulis tetapi belum pernah dijalankan.
+
+## Ringkasan
+
+| Berkas | Fungsi |
+|---|---|
+| `.github/workflows/ci.yml` | CI: lint, tes, build, Docker build, pemindaian keamanan |
+| `.github/workflows/deploy-backend.yml` | CD opsional: deploy backend ke Render setelah CI hijau di master |
+| `.gitleaks.toml` | Aturan dan satu pengecualian untuk pemindaian secret |
+
+Frontend tidak punya workflow deploy: Vercel membangun dan men-deploy dari Git sendiri.
+
+## CI (`ci.yml`)
+
+Berjalan di setiap pull request (ke branch mana pun), setiap push ke `main`/`master`, dan manual (`workflow_dispatch`).
+
+| Job | Isi | Gagal bila |
+|---|---|---|
+| `changes` | Menentukan apakah ada perubahan selain `docs/**` dan `*.md` | tidak pernah gagal |
+| `frontend` | `biome lint`, typecheck, `vitest`, `next build` | salah satu langkah gagal |
+| `backend` | `pytest` dengan service Postgres + pgvector, `mypy` | tes atau tipe gagal |
+| `docker` | Build image backend dan frontend (tanpa push) | Dockerfile rusak |
+| `security` | gitleaks (seluruh history), `npm audit --omit=dev --audit-level=high`, `pip-audit` | secret bocor, atau kerentanan HIGH/CRITICAL |
+| `ci-ok` ("CI lulus") | Agregat semua job di atas | ada job gagal atau dibatalkan |
+
+Perilaku penting:
+
+- **Docs saja:** bila perubahan hanya menyentuh `docs/` atau `*.md`, job `frontend`, `backend`, `docker`
+  dilewati, begitu juga audit dependensi dilewati. gitleaks tetap jalan karena dokumen pun bisa berisi secret.
+  Job yang dilewati dihitung lolos oleh `ci-ok`.
+- **Concurrency:** run baru pada PR yang sama membatalkan run lama; push ke master tidak dibatalkan.
+- **Cache:** npm (`setup-node`), pip (`setup-python`), layer Docker (`type=gha`).
+- **Required check:** jadikan hanya **`CI lulus`** sebagai required status check di
+  Settings → Branches → branch protection. Satu nama itu tetap benar walau job dilewati.
+- **gitleaks** dipasang dari rilis resmi (v8.30.0) dengan checksum SHA-256 yang dipin, tanpa action pihak ketiga.
+- **Nilai rahasia di CI** (`INTERNAL_API_SECRET`) hanya string khusus tes, bukan rahasia nyata.
+
+### Pengecualian gitleaks (SEC-01)
+
+`.gitleaks.toml` mengecualikan dua berkas (`scratch/test-speed.js`, `lib/db/prisma.ts`) karena kata sandi
+database Neon lama masih ada di repo publik ini (temuan SEC-01 di `docs/audit/INITIAL_AUDIT.md`).
+Pengecualian ini **bukan tanda aman**. Ia hanya mencegah CI merah sampai pemilik:
+1. mereset kata sandi database Neon, dan
+2. berkas itu dihapus dari tracking (Sesi 5).
+Setelah itu hapus blok `[[allowlists]]`. History git tetap memuat nilai lama, jadi reset kata sandi wajib.
+
+### Status verifikasi CI
+
+| Item | Status |
+|---|---|
+| Sintaks YAML kedua workflow valid, job dan trigger terbaca | PASS (parser YAML lokal) |
+| Langkah frontend setara secara lokal: `npx biome lint`, typecheck, `vitest`, `next build` | PASS |
+| Langkah backend setara secara lokal: `pytest` (152 lulus) dan `mypy` pada Postgres 16 + pgvector | PASS |
+| `npm audit --omit=dev --audit-level=high` | PASS (0 kerentanan) |
+| `pip-audit -r requirements.txt` (termasuk boto3) | PASS (tidak ada kerentanan diketahui) |
+| Job `docker` (build image) | NOT TESTED (sandbox tanpa Docker) |
+| gitleaks dijalankan | NOT TESTED (hanya checksum biner yang dicocokkan; biner tidak dijalankan di sandbox) |
+| Run GitHub Actions hijau di PR | NOT TESTED sampai ada run nyata (butuh push + PR atau `workflow_dispatch`) |
+
+## CD backend (`deploy-backend.yml`)
+
+Pemicu: CI selesai **sukses untuk push** ke `main`/`master`, atau manual. Langkah:
+1. Periksa secret. Bila `RENDER_DEPLOY_HOOK_URL` kosong, cetak pesan dan **lewati** (job tetap hijau).
+2. Panggil deploy hook Render (`POST`).
+3. Smoke test: tunggu 90 detik, lalu cek `GET /health` dan `GET /ready` hingga keduanya 200 (maks. sekitar 5 menit).
+   Dilewati dengan pesan bila `BACKEND_PUBLIC_URL` kosong. Gagal (merah) bila tidak sehat sehingga terlihat.
+
+Secret GitHub (Settings → Secrets and variables → Actions):
+
+| Secret | Isi |
+|---|---|
+| `RENDER_DEPLOY_HOOK_URL` | Render → service `dexa-backend` → Settings → Deploy Hook |
+| `BACKEND_PUBLIC_URL` | mis. `https://dexa-backend.onrender.com` |
+
+`render.yaml` memakai `autoDeploy: false`, jadi backend hanya ter-deploy lewat workflow ini atau tombol
+Manual Deploy. Status: **BLOCKED** (butuh akun Render dan secret dari pemilik) dan **NOT TESTED**.
+Frontend: Vercel mem-build tiap push; preview URL = staging frontend (lihat `DEPLOYMENT.md`).

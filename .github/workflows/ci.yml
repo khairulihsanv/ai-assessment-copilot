@@ -1,16 +1,67 @@
 name: CI
 
+# Jalan di setiap pull request (ke branch mana pun) dan di setiap push ke master.
+# Perubahan yang hanya menyentuh docs/ atau berkas .md tidak menjalankan job berat
+# (lihat job "changes"); pemindaian secret tetap jalan karena dokumen pun bisa berisi secret.
 on:
-  push:
-    branches: [main, master]
   pull_request:
+  push:
     branches: [main, master]
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
-  frontend:
-    name: Frontend (typecheck, unit test, build)
+  changes:
+    name: Deteksi perubahan kode
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [ "$EVENT" = "pull_request" ]; then base="$PR_BASE"; fi
+          if [ "$EVENT" = "push" ]; then base="$PUSH_BEFORE"; fi
+
+          code=true
+          if [ -n "$base" ] && ! echo "$base" | grep -qE '^0+$' && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files="$(git diff --name-only "$base" HEAD)"
+            if [ -n "$files" ]; then
+              code=false
+              while IFS= read -r f; do
+                case "$f" in
+                  docs/*|*.md) ;;
+                  *) code=true ;;
+                esac
+              done <<< "$files"
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Perubahan kode: $code"
+
+  frontend:
+    name: Frontend (lint, typecheck, tes, build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Nilai khusus CI untuk tes; bukan rahasia dan tidak dipakai di mana pun yang nyata.
+      INTERNAL_API_SECRET: ci-only-secret-0123456789-abcdefghijklmnop
     steps:
       - uses: actions/checkout@v4
 
@@ -22,12 +73,17 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      # Some unit tests still import types from the generated Prisma client.
+      # Beberapa tes lama masih mengimpor tipe dari klien Prisma hasil generate.
       - name: Generate Prisma client
         run: npx prisma generate
 
       - name: Build shared contracts
         run: npm run build -w packages/contracts
+
+      # Hanya aturan lint. Pemeriksaan format ("biome check") belum dipasang karena 8 berkas lama
+      # belum diformat (LINT-01, dibereskan di Sesi 5).
+      - name: Lint (biome)
+        run: npx biome lint apps/frontend tests
 
       - name: Typecheck
         run: npm run typecheck -w packages/contracts -w apps/frontend
@@ -40,7 +96,10 @@ jobs:
 
   backend:
     name: Backend (pytest, mypy)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -59,7 +118,7 @@ jobs:
       run:
         working-directory: apps/backend
     env:
-      # The test suite refuses any database whose name does not end in _test.
+      # Tes menolak database yang namanya tidak berakhiran _test.
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ai_assessment_test
       INTERNAL_API_SECRET: ci-only-secret-0123456789-abcdefghijklmnop
     steps:
@@ -81,3 +140,103 @@ jobs:
 
       - name: Typecheck
         run: python -m mypy app --config-file mypy.ini
+
+  docker:
+    name: Docker build (${{ matrix.image }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: apps/backend
+            file: apps/backend/Dockerfile
+          - image: frontend
+            context: .
+            file: apps/frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Hanya membangun image untuk memastikan Dockerfile masih benar; tidak ada push.
+      - name: Build ${{ matrix.image }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  security:
+    name: Keamanan (secret, dependensi)
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Selalu jalan, juga untuk perubahan docs. Aturan dan pengecualian ada di .gitleaks.toml.
+      # Binary dipasang dari rilis resmi dengan checksum yang dipin (tanpa action pihak ketiga).
+      - name: Scan secret dengan gitleaks (seluruh history)
+        env:
+          GITLEAKS_VERSION: 8.30.0
+          GITLEAKS_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --config .gitleaks.toml --redact --no-banner --verbose
+
+      - name: Setup Node
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Gagal bila ada kerentanan HIGH atau CRITICAL pada dependensi produksi.
+      - name: npm audit (produksi)
+        if: needs.changes.outputs.code == 'true'
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Setup Python
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/backend/requirements.txt
+
+      - name: pip-audit
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          pip install pip-audit
+          pip-audit -r apps/backend/requirements.txt
+
+  # Satu pemeriksaan untuk dijadikan "required check": hijau hanya bila semua job yang berjalan hijau.
+  # Job yang dilewati (perubahan docs saja) dianggap lolos; job yang gagal atau dibatalkan tidak.
+  ci-ok:
+    name: CI lulus
+    if: always()
+    needs: [changes, frontend, backend, docker, security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Periksa hasil semua job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Hasil: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
+              echo "Ada job yang tidak lulus ($r)."
+              exit 1
+            fi
+          done

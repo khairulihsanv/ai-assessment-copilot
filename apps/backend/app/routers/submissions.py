@@ -36,8 +36,13 @@ from app.models.models import (
     User,
 )
 from app.schemas.submission_schemas import FinalizeSchema, RevertFinalizeSchema
-from app.security.dependencies import get_current_user, get_upload_user
-from app.services import grading_jobs
+from app.security.dependencies import (
+    PURPOSE_SCAN_PAGE,
+    PURPOSE_SUBMISSION,
+    get_current_user,
+    upload_user,
+)
+from app.services import grading_jobs, job_recovery
 from app.services.embedding_service import generate_embedding_result
 from app.services.evaluator_service import (
     EvaluationFailedError,
@@ -221,7 +226,8 @@ async def ocr_scan_preview(
     class_id: str,
     assignment_id: str,
     request: Request,
-    current_user: User = Depends(get_current_user),
+    # One page per request, straight from the browser with an upload ticket (Vercel body limit).
+    current_user: User = Depends(upload_user(PURPOSE_SCAN_PAGE)),
     db: Session = Depends(get_db),
 ):
     if current_user.role != Role.MAHASISWA:
@@ -389,7 +395,7 @@ async def submit_assignment(
     assignment_id: str,
     request: Request,
     # Large documents come straight from the browser with an upload ticket (Vercel body limit).
-    current_user: User = Depends(get_upload_user),
+    current_user: User = Depends(upload_user(PURPOSE_SUBMISSION)),
     db: Session = Depends(get_db),
 ):
     if current_user.role != Role.MAHASISWA:
@@ -1286,6 +1292,7 @@ async def grade_submission_stream(
             submission_id,
             lambda j: _draft_job(ctx, j),
             expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * len(ctx.criteria),
+            owner_id=current_user.id,
         )
 
     async def event_generator():
@@ -1338,6 +1345,10 @@ async def grade_job_status(
     _load_owned_submission(submission_id, current_user, db)
     job = grading_jobs.get(submission_id)
     if job is None:
+        # A draft the server stopped while restarting is reported once, not forgotten.
+        lost = await run_in_threadpool(job_recovery.take_interrupted, db, submission_id, current_user.id)
+        if lost:
+            return {"state": "failed", "error": f"Draf AI tidak dapat dibuat: {lost}"}
         return {"state": "idle"}
     if job.is_running:
         return job.snapshot()

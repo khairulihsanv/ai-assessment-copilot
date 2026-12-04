@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { getUploadTicket } from "@/lib/upload-ticket";
 import { getErrorMessage } from "@/shared/utils/api-error";
 
 export interface ScannedPageItem {
@@ -451,10 +452,19 @@ export function ScanSubmissionPanel({
 
       let update: Partial<ScannedPageItem>;
       try {
-        const res = await fetch(
-          `/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`,
-          { method: "POST", body: formData },
-        );
+        // In production the page goes straight to the backend with a 5-minute ticket (a Vercel
+        // function only accepts about 4.5 MB); locally it passes through the /api route.
+        const ticket = await getUploadTicket(classId, assignmentId, "scan-page");
+        const res = ticket
+          ? await fetch(ticket.url, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${ticket.token}` },
+              body: formData,
+            })
+          : await fetch(`/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`, {
+              method: "POST",
+              body: formData,
+            });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(getErrorMessage(data, "Gagal membaca halaman ini."));

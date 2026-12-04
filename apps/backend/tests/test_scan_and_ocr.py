@@ -580,3 +580,60 @@ def test_scan_submit_rejects_page_ref_of_another_student(client, scan_test_env):
     )
     assert res.status_code == 400
     assert "tidak valid" in res.text.lower()
+
+
+def _scan_ticket(user_id: str, path: str, purpose: str = "scan-page", minutes: float = 5) -> str:
+    from datetime import timedelta as _td
+
+    return create_access_token(
+        {"sub": user_id, "scope": "upload", "purpose": purpose, "path": path},
+        expires_delta=_td(minutes=minutes),
+    )
+
+
+def test_scan_page_ticket_opens_only_the_ocr_scan_of_its_assignment(client, scan_test_env):
+    env = scan_test_env
+    path = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions/ocr-scan"
+    page = ("files", ("hal1.jpg", create_test_image_bytes("Halaman Satu Jawaban Scan"), "image/jpeg"))
+
+    ok = client.post(path, headers={"Authorization": f"Bearer {_scan_ticket(env['mhs_a'].id, path)}"}, files=[page])
+    assert ok.status_code == 200, ok.text
+
+    expired = client.post(
+        path, headers={"Authorization": f"Bearer {_scan_ticket(env['mhs_a'].id, path, minutes=-5)}"}, files=[page]
+    )
+    assert expired.status_code == 401
+
+    other_asg = f"/classes/{env['class'].id}/assignments/{env['asg_no_scan'].id}/submissions/ocr-scan"
+    wrong_path = client.post(
+        other_asg, headers={"Authorization": f"Bearer {_scan_ticket(env['mhs_a'].id, path)}"}, files=[page]
+    )
+    assert wrong_path.status_code == 401
+
+    wrong_purpose = client.post(
+        path,
+        headers={"Authorization": f"Bearer {_scan_ticket(env['mhs_a'].id, path, purpose='submission')}"},
+        files=[page],
+    )
+    assert wrong_purpose.status_code == 401
+
+    # Signed for a student who is not in the class: the ticket does not make them one.
+    outsider = client.post(
+        path, headers={"Authorization": f"Bearer {_scan_ticket(env['mhs_b'].id, path)}"}, files=[page]
+    )
+    assert outsider.status_code == 403
+
+
+def test_scan_page_over_the_image_limit_is_refused_with_a_ticket(client, scan_test_env, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "SCAN_MAX_IMAGE_MB", 1)
+    env = scan_test_env
+    path = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions/ocr-scan"
+    big = b"\xff\xd8\xff" + b"0" * (2 * 1024 * 1024)
+    res = client.post(
+        path,
+        headers={"Authorization": f"Bearer {_scan_ticket(env['mhs_a'].id, path)}"},
+        files=[("files", ("besar.jpg", big, "image/jpeg"))],
+    )
+    assert res.status_code == 400

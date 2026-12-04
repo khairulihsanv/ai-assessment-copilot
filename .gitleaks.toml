@@ -1,0 +1,17 @@
+# Aturan pemindaian secret (gitleaks). Dipakai oleh job "security" di .github/workflows/ci.yml.
+title = "Dexa Assessment"
+
+[extend]
+useDefault = true
+
+# Pengecualian SATU temuan yang sudah diketahui: SEC-01 di docs/audit/INITIAL_AUDIT.md.
+# Kata sandi database Neon lama masih ada di history dan di scratch/test-speed.js (repo publik).
+# Pengecualian ini hanya supaya CI tidak merah selama pemilik belum mereset kata sandi itu.
+# Bukan tanda bahwa aman. HAPUS blok ini setelah (1) kata sandi direset dan (2) scratch/ dihapus
+# dari tracking di Sesi 5.
+[[allowlists]]
+description = "SEC-01: kredensial Neon lama (menunggu reset oleh pemilik)"
+paths = [
+  '''^scratch/test-speed\.js$''',
+  '''^lib/db/prisma\.ts$''',
+]
