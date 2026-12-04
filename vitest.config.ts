@@ -16,6 +16,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "./apps/frontend/src"),
+      // The old TypeScript backend (apps/backend/src, only used by legacy tests until Sesi 5) imports
+      // this package. The frontend no longer depends on it (it pulled onnxruntime-node, which breaks installs).
+      "@huggingface/transformers": resolve(__dirname, "./tests/mocks/empty.ts"),
     },
   },
 });

@@ -30,6 +30,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { QuestionSplitSummary } from "@/components/features/question-split-summary";
+import { getUploadTicket } from "@/lib/upload-ticket";
 import { getErrorMessage } from "@/shared/utils/api-error";
 
 export interface ScannedPageItem {
@@ -47,6 +49,10 @@ export interface ScannedPageItem {
   pageRef?: string | null;
   /** "rapidocr", "pdf-text" or "vision:<model>". */
   engine?: string | null;
+  /** Signed facts about how this page was read; the server checks it at submit. */
+  ocrMeta?: string | null;
+  /** The photo failed the quality check: the student should retake it, not just retype. */
+  retake?: boolean;
 }
 
 interface OcrConfig {
@@ -442,6 +448,8 @@ export function ScanSubmissionPanel({
     // the others, and the student sees real progress instead of one long wait.
     const snapshot = pages;
     let failedPages = 0;
+    // Photos the quality check rejected carry their own specific message; counted apart from network failures.
+    let retakeCount = 0;
     for (let idx = 0; idx < snapshot.length; idx++) {
       const page = snapshot[idx];
       if (!page) continue;
@@ -451,10 +459,19 @@ export function ScanSubmissionPanel({
 
       let update: Partial<ScannedPageItem>;
       try {
-        const res = await fetch(
-          `/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`,
-          { method: "POST", body: formData },
-        );
+        // In production the page goes straight to the backend with a 5-minute ticket (a Vercel
+        // function only accepts about 4.5 MB); locally it passes through the /api route.
+        const ticket = await getUploadTicket(classId, assignmentId, "scan-page");
+        const res = ticket
+          ? await fetch(ticket.url, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${ticket.token}` },
+              body: formData,
+            })
+          : await fetch(`/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`, {
+              method: "POST",
+              body: formData,
+            });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(getErrorMessage(data, "Gagal membaca halaman ini."));
@@ -468,6 +485,8 @@ export function ScanSubmissionPanel({
           error: ocrPage?.error || null,
           pageRef: ocrPage?.pageRef || null,
           engine: ocrPage?.engine || null,
+          ocrMeta: ocrPage?.ocrMeta || null,
+          retake: Boolean(ocrPage?.retake),
         };
       } catch (err: unknown) {
         failedPages += 1;
@@ -482,15 +501,20 @@ export function ScanSubmissionPanel({
               : "Halaman ini gagal dibaca. Ketik isinya secara manual.",
         };
       }
+      if (update.retake) retakeCount += 1;
       setPages((prev) => prev.map((p) => (p.id === page.id ? { ...p, ...update } : p)));
       setOcrProgress({ done: idx + 1, total: snapshot.length });
     }
 
-    if (failedPages === snapshot.length) {
+    if (failedPages === snapshot.length && retakeCount === 0) {
       setErrorMessage("Semua halaman gagal dibaca. Periksa koneksi lalu coba lagi.");
       setStep("CAPTURE");
     } else {
-      if (failedPages > 0) {
+      if (retakeCount > 0) {
+        setErrorMessage(
+          `${retakeCount} foto kurang layak dibaca (lihat pesan di tiap halaman). Foto ulang halaman itu, atau ketik isinya secara manual.`,
+        );
+      } else if (failedPages > 0) {
         setErrorMessage(
           `${failedPages} halaman gagal dibaca. Ketik isinya secara manual sebelum mengumpulkan.`,
         );
@@ -527,6 +551,7 @@ export function ScanSubmissionPanel({
       status: p.status,
       confidence: p.confidence,
       error: p.error,
+      ocrMeta: p.ocrMeta ?? undefined,
     }));
     formData.append("pages_meta", JSON.stringify(pagesMeta));
 
@@ -933,6 +958,10 @@ export function ScanSubmissionPanel({
               Ubah/Tambah Halaman
             </Button>
           </div>
+
+          <QuestionSplitSummary
+            pages={pages.map((p) => ({ pageNumber: p.pageNumber, text: p.confirmedText }))}
+          />
 
           {/* Page Tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-border/40">

@@ -72,3 +72,7 @@ cookie.txt
 apps/frontend/CLAUDE.md
 apps/frontend/AGENTS.md
 
+
+# Dataset uji OCR: foto dan transkrip asli tidak boleh masuk git (hanya README-nya)
+data-uji/ocr/*
+!data-uji/ocr/README.md

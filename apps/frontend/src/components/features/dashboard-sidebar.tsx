@@ -3,6 +3,7 @@
 import {
   Award,
   BarChart3,
+  Bot,
   CheckSquare,
   ClipboardList,
   GraduationCap,
@@ -39,9 +40,17 @@ const LECTURER_ITEMS: NavItem[] = [
   { href: "/analytics", label: "Analitik", icon: BarChart3 },
 ];
 const STUDENT_ITEMS: NavItem[] = [{ href: "/grades", label: "Nilai", icon: Award }];
+const ADMIN_ITEMS: NavItem[] = [{ href: "/admin/ai", label: "Pengaturan AI", icon: Bot }];
 
 function navItems(role: string): NavItem[] {
+  // An administrator manages the AI setup only: classes and assignments are not theirs.
+  if (role === "ADMIN") return ADMIN_ITEMS;
   return [...COMMON_ITEMS, ...(role === "DOSEN" ? LECTURER_ITEMS : STUDENT_ITEMS)];
+}
+
+function roleLabel(role: string) {
+  if (role === "ADMIN") return "Admin";
+  return role === "DOSEN" ? "Dosen" : "Mahasiswa";
 }
 
 /** Marks the clicked link at once, before the next page has arrived. */
@@ -97,7 +106,7 @@ export function WorkspaceBrand({
       <span className={styles.brandText}>
         <span className={styles.brandName}>dexa</span>
         <span className={styles.brandRole}>
-          {user.role === "DOSEN" ? "Ruang kerja dosen" : "Ruang belajar"}
+          {user.role === "ADMIN" ? "Administrasi" : user.role === "DOSEN" ? "Ruang kerja dosen" : "Ruang belajar"}
         </span>
       </span>
     </Link>
@@ -183,7 +192,7 @@ export function WorkspaceAccount({ user }: { user: WorkspaceUser }) {
       </span>
       <div className={styles.accountIdentity}>
         <p title={user.name}>{user.name}</p>
-        <span>{user.role === "DOSEN" ? "Dosen" : "Mahasiswa"}</span>
+        <span>{roleLabel(user.role)}</span>
       </div>
       <LogoutButton />
     </div>

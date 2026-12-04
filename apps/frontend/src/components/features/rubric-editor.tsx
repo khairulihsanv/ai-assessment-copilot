@@ -30,6 +30,8 @@ interface CriterionItem {
   weight: number;
   answerKey?: string;
   material?: string;
+  /** Optional: question numbers this criterion covers, e.g. "1, 2a". Empty = no mapping. */
+  questionRefs?: string;
 }
 
 interface RubricEditorProps {
@@ -216,7 +218,8 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
       field === "label" ||
       field === "description" ||
       field === "answerKey" ||
-      field === "material"
+      field === "material" ||
+      field === "questionRefs"
     ) {
       item[field] = String(value);
     }
@@ -324,6 +327,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
             description: c.description?.trim() || undefined,
             answerKey: c.answerKey?.trim() || undefined,
             material: c.material?.trim() || undefined,
+            questionRefs: c.questionRefs?.trim() || undefined,
             maxScore: Number(c.maxScore),
             weight: Number(c.weight),
           })),
@@ -512,6 +516,24 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                           disabled={loading}
                           className="rounded-xl bg-card border-border focus:border-primary font-mono font-bold text-xs h-9"
                         />
+                      </div>
+
+                      <div className="sm:col-span-12 space-y-1">
+                        <Label className="text-xs font-bold text-muted-foreground">
+                          Nomor soal terkait <span className="font-normal">(opsional)</span>
+                        </Label>
+                        <Input
+                          placeholder="cth. 1, 2a — kosongkan bila kriteria berlaku untuk seluruh jawaban"
+                          value={c.questionRefs || ""}
+                          onChange={(e) => updateCriterion(index, "questionRefs", e.target.value)}
+                          maxLength={100}
+                          disabled={loading}
+                          className="rounded-xl bg-card border-border focus:border-primary text-xs h-9"
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                          Hanya dipakai agar draf AI menandai kriteria ini &quot;perlu dicek&quot; bila halaman
+                          jawaban nomor tersebut sulit dibaca. Sistem tidak menebak pemetaan ini.
+                        </p>
                       </div>
                     </div>
 

@@ -7,7 +7,9 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.logging_config import RequestLogMiddleware, configure_logging
 from app.routers import (
+    admin_ai_router,
     ai_router,
     analytics_router,
     assignments_router,
@@ -21,8 +23,9 @@ from app.routers import (
     rubrics_router,
     submissions_router,
 )
+from app.services import grading_jobs, job_recovery
 
-logging.basicConfig(level=logging.INFO)
+configure_logging()
 logger = logging.getLogger("dexa-backend")
 
 
@@ -33,6 +36,12 @@ async def lifespan(app: FastAPI):
     # No auto-creation via Base.metadata.create_all to ensure reproducible schemas.
     yield
     logger.info("Shutting down Dexa Assessment Backend...")
+    # AI drafts run in this process. Mark the running ones failed with a clear message (and remember
+    # them for the lecturer) instead of letting them vanish.
+    interrupted = await grading_jobs.interrupt_all()
+    if interrupted:
+        stored = job_recovery.record_interrupted(interrupted)
+        logger.warning("Stopped %d running AI draft(s) for shutdown (%d recorded)", len(interrupted), stored)
 
 
 # In production the backend is reachable from the internet (tunnel / VPS): do not publish
@@ -55,14 +64,18 @@ app.add_middleware(
     # Wildcard origins cannot be combined with credentials; the BFF calls us server-side anyway.
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # Only what the browser really sends: direct uploads (POST + Authorization ticket) and nothing more.
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 
 # Every response travels from this machine through the tunnel: compress JSON and documents.
 # Server-sent events (AI draft progress) are excluded by Starlette, so they still stream.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# Added last so it is outermost: it times and logs every request, including CORS preflights and errors.
+app.add_middleware(RequestLogMiddleware)
 
 
 @app.exception_handler(Exception)
@@ -87,3 +100,4 @@ app.include_router(dashboard_router)
 app.include_router(analytics_router)
 app.include_router(grades_router)
 app.include_router(ai_router)
+app.include_router(admin_ai_router)
