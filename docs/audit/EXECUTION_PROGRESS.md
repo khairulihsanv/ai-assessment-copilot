@@ -53,7 +53,7 @@ Branch kerja: `claude/beautiful-thompson-zphnym` (prompt menyebut `audit/sesi-1`
 
 # Sesi 2: CI/CD dan deployment terpisah FE/BE
 
-Status: **selesai ditulis dan diverifikasi lokal; run CI di GitHub belum ada (NOT TESTED).** Tidak ada deploy yang dijalankan.
+Status: **selesai; CI hijau di PR #10 (semua job + `CI lulus`).** Tidak ada deploy yang dijalankan.
 
 ## Yang dikerjakan
 
@@ -87,9 +87,9 @@ Tes unggah yang lulus: token kedaluwarsa, token user lain, token assignment/path
 |---|---|
 | Tes backend/frontend, mypy, typecheck, lint, build, audit dependensi | PASS (lokal) |
 | Tes unggah langsung (tiket) | PASS (lokal) |
-| Run GitHub Actions hijau di PR | NOT TESTED (belum ada push yang memicu; PR tidak dibuat karena tidak diminta) |
-| Job `docker` (build image) | NOT TESTED (sandbox tanpa Docker) |
-| gitleaks dijalankan | NOT TESTED (hanya checksum biner dicocokkan; biner tidak dijalankan) |
+| Run GitHub Actions hijau di PR #10 | PASS (run pertama merah di gitleaks karena 2 string rekaan di tes; diperbaiki, run berikutnya hijau) |
+| Job `docker` (build image) | PASS di CI |
+| gitleaks seluruh history | PASS di CI (dengan allowlist SEC-01 dan 2 false positive tes) |
 | Adaptor R2/S3 terhadap R2 sungguhan | NOT TESTED (diuji dengan klien palsu) |
 | Deploy Render, Vercel, Tailscale, deploy hook, smoke test, rollback | BLOCKED (butuh akun pemilik) |
 | Batas laju selain login (SEC-04), temuan SEC-05..16 | belum dikerjakan |
@@ -106,5 +106,5 @@ Tes unggah yang lulus: token kedaluwarsa, token user lain, token assignment/path
 ## Langkah pertama Sesi 3
 
 1. **Pemilik**: reset kata sandi Neon; isi secret GitHub `RENDER_DEPLOY_HOOK_URL` dan `BACKEND_PUBLIC_URL` bila mau CD; set required check `CI lulus`.
-2. Buka PR dari `claude/beautiful-thompson-zphnym` (atau jalankan `workflow_dispatch`) untuk melihat run CI pertama; perbaiki bila job `docker` atau gitleaks merah.
+2. Merge PR #10 setelah ditinjau.
 3. Lanjut ke isi Sesi 3 sesuai dokumen Word.

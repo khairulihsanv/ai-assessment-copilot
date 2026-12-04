@@ -56,9 +56,10 @@ Setelah itu hapus blok `[[allowlists]]`. History git tetap memuat nilai lama, ja
 | Langkah backend setara secara lokal: `pytest` (152 lulus) dan `mypy` pada Postgres 16 + pgvector | PASS |
 | `npm audit --omit=dev --audit-level=high` | PASS (0 kerentanan) |
 | `pip-audit -r requirements.txt` (termasuk boto3) | PASS (tidak ada kerentanan diketahui) |
-| Job `docker` (build image) | NOT TESTED (sandbox tanpa Docker) |
-| gitleaks dijalankan | NOT TESTED (hanya checksum biner yang dicocokkan; biner tidak dijalankan di sandbox) |
-| Run GitHub Actions hijau di PR | NOT TESTED sampai ada run nyata (butuh push + PR atau `workflow_dispatch`) |
+| Job `docker` (build image backend dan frontend) | PASS (run PR #10) |
+| gitleaks seluruh history | PASS di run PR #10, setelah dua false positive di berkas tes diizinkan (lihat `.gitleaks.toml`) |
+| Run GitHub Actions hijau di PR (semua job + `CI lulus`) | PASS (PR #10, commit setelah perbaikan gitleaks) |
+| Run pertama sempat merah di job keamanan | gitleaks menandai 2 string rekaan di tes; diperbaiki dengan allowlist sempit |
 
 ## CD backend (`deploy-backend.yml`)
 
