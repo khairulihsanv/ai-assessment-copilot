@@ -26,6 +26,8 @@ from typing import Any
 
 from app.config import settings
 from app.services import llm_client
+from app.services.ai.config import UseCase
+from app.services.ai.config import resolve as resolve_ai
 from app.services.anonymizer import anonymize_text, masked_quote_to_regex
 from app.services.evidence_service import retrieve_evidence
 from app.services.llm_client import LLMResult, LLMUnavailableError
@@ -532,12 +534,13 @@ def prompt_token_budget(criteria_count: int = 0) -> int | None:
     from the *front*, which drops the grading instructions, so the budget leaves room for the
     answer inside that window.
     """
-    configured = settings.LLM_MAX_PROMPT_TOKENS
+    cfg = resolve_ai(UseCase.GRADING)
+    configured = cfg.max_prompt_tokens
     if configured is not None:
         return configured if configured > 0 else None
-    if settings.LLM_PROVIDER == "groq":
+    if cfg.provider == "groq":
         return GROQ_DEFAULT_PROMPT_TOKENS
-    if settings.LLM_PROVIDER == "ollama":
+    if cfg.provider == "ollama":
         reserve = OUTPUT_RESERVE_BASE_TOKENS + OUTPUT_RESERVE_PER_CRITERION * max(1, criteria_count)
         return max(MIN_PROMPT_TOKENS, settings.OLLAMA_NUM_CTX - reserve)
     return None
@@ -610,7 +613,7 @@ def tokens_per_minute() -> int | None:
     configured = settings.LLM_TOKENS_PER_MINUTE
     if configured is not None:
         return configured if configured > 0 else None
-    return GROQ_FREE_TOKENS_PER_MINUTE if settings.LLM_PROVIDER == "groq" else None
+    return GROQ_FREE_TOKENS_PER_MINUTE if resolve_ai(UseCase.GRADING).provider == "groq" else None
 
 
 class TokenPacer:
@@ -882,6 +885,7 @@ async def evaluate_submission(
         "anonymized": anonymize,
         "truncated": truncated,
         "temperature": settings.LLM_TEMPERATURE,
+        "useCase": UseCase.GRADING.value,
         "unverifiedQuotesDropped": stats["unverifiedQuotesDropped"],
         "missingCriteria": stats["missingCriteria"],
         "seed": settings.LLM_SEED,

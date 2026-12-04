@@ -57,7 +57,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/analytics") ||
     pathname.startsWith("/settings") ||
     pathname.startsWith("/grades") ||
-    pathname.startsWith("/copilot");
+    pathname.startsWith("/copilot") ||
+    pathname.startsWith("/admin");
 
   if (isProtectedRoute && !loggedIn) {
     const loginUrl = new URL("/login", nextUrl);
@@ -86,6 +87,7 @@ export const config = {
     "/settings/:path*",
     "/grades/:path*",
     "/copilot/:path*",
+    "/admin/:path*",
     "/login",
     "/register",
   ],

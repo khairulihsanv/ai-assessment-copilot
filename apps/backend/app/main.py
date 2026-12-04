@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.logging_config import RequestLogMiddleware, configure_logging
 from app.routers import (
+    admin_ai_router,
     ai_router,
     analytics_router,
     assignments_router,
@@ -99,3 +100,4 @@ app.include_router(dashboard_router)
 app.include_router(analytics_router)
 app.include_router(grades_router)
 app.include_router(ai_router)
+app.include_router(admin_ai_router)

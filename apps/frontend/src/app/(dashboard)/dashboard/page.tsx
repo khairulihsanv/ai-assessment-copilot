@@ -26,6 +26,7 @@ function greetingNow() {
 export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
+  if (session.user.role === "ADMIN") redirect("/admin/ai");
 
   const { data, ok } = await fetchFromBackend<{
     role: "DOSEN" | "MAHASISWA";

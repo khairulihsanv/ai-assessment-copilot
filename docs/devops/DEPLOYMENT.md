@@ -87,6 +87,17 @@ Untuk demo atau pemakaian internal tanpa biaya. Detail perintah ada di `README`/
 3. Isi `BACKEND_URL` dan `BACKEND_PUBLIC_URL` di Vercel dengan URL itu dan `CORS_ORIGINS` dengan domain Vercel.
 Konsekuensi: backend mati bila laptop mati atau tidur. Status: NOT TESTED (tanpa Docker di sandbox).
 
+## Membuat admin pertama (Sesi 3)
+
+Halaman `/admin/ai` hanya untuk role ADMIN, dan akun ADMIN tidak bisa dibuat lewat form register. Setelah migrasi `f6a7b8c9d0e1` berjalan,
+buat satu akun lewat shell backend (Render → Shell, atau `docker compose exec backend`):
+
+```bash
+python -m app.cli create-admin --email admin@kampus.ac.id --name "Nama Admin"
+```
+
+Kata sandi (min. 12 karakter) diminta lewat prompt; untuk skrip, isi variabel `ADMIN_PASSWORD` sementara. Status: PASS di lokal, BLOCKED/NOT TESTED di Render.
+
 ## Verifikasi setelah deploy
 
 Jalankan berurutan; catat hasilnya:

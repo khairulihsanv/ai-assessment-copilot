@@ -17,7 +17,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.services.ai.config import UseCase, key_installed, resolve
 from app.services.llm_client import check_health
 
 logger = logging.getLogger(__name__)
@@ -63,11 +63,13 @@ def check_database_and_migrations(db: Session) -> dict[str, str]:
 async def check_ai() -> str:
     """ready | unavailable. Informational: a model that is down must not take the API out of service,
     because lecturers can still grade by hand (NFR-04)."""
-    if settings.LLM_PROVIDER == "mock":
+    cfg = resolve(UseCase.GRADING)
+    if cfg.provider == "mock":
         return "ready"
-    if settings.LLM_PROVIDER != "ollama":
-        key = settings.GROQ_API_KEY if settings.LLM_PROVIDER == "groq" else settings.GEMINI_API_KEY
-        return "ready" if key else "unavailable"
+    if not cfg.enabled:
+        return "unavailable"
+    if cfg.provider != "ollama":
+        return "ready" if key_installed(cfg.provider) else "unavailable"
     try:
         status: dict[str, Any] = await asyncio.wait_for(check_health(), timeout=AI_CHECK_TIMEOUT_SECONDS)
     except Exception:  # noqa: BLE001

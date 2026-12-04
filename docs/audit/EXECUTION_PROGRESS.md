@@ -108,3 +108,60 @@ Tes unggah yang lulus: token kedaluwarsa, token user lain, token assignment/path
 1. **Pemilik**: reset kata sandi Neon; isi secret GitHub `RENDER_DEPLOY_HOOK_URL` dan `BACKEND_PUBLIC_URL` bila mau CD; set required check `CI lulus`.
 2. Merge PR #10 setelah ditinjau.
 3. Lanjut ke isi Sesi 3 sesuai dokumen Word.
+
+---
+
+# Sesi 3: Arsitektur AI per use case dan halaman admin pengaturan LLM
+
+Status: **selesai ditulis dan diuji lokal; CI untuk commit ini dicek di PR #10.** Dikerjakan di branch yang sama dengan Sesi 2 (`claude/beautiful-thompson-zphnym`), karena hanya branch itu yang boleh di-push; PR #10 kini memuat Sesi 2 dan 3.
+
+## Yang dikerjakan
+
+1. **Lapisan abstraksi**: use case `GRADING`, `OCR_VISION`, `EMBEDDING` (`services/ai/config.py`), adapter `ollama`/`groq`/`gemini` (`services/ai/providers/`), tipe bersama (`ai/common.py`). Logika provider dipindah dari `llm_client.py` dan `vision_ocr.py`; keduanya kini tipis dan tetap mengekspor nama lama.
+2. **Penyimpanan**: migrasi `f6a7b8c9d0e1` (non-destruktif): `ai_settings`, `ai_settings_audit`, `ai_usage`, nilai `ADMIN` pada enum `Role`. Env jadi bawaan, database menimpa; kunci API tidak disimpan; cache 15 detik + dibuang saat simpan; audit siapa/kapan/lama→baru.
+3. **Role ADMIN**: `/admin/ai/*` di backend (role dari DB), BFF `/api/admin/ai/[...path]` (daftar jalur diizinkan), halaman `/admin/ai`, navigasi admin, `python -m app.cli create-admin` (register publik menolak ADMIN).
+4. **Halaman**: pengaturan per use case, peringatan provider eksternal (teks berbeda untuk OCR foto), tes koneksi (latensi/error), pemakaian 30 hari + perkiraan biaya dari tarif isian admin, riwayat perubahan.
+5. **Aturan**: tidak ada fallback otomatis ke provider luar; model cadangan hanya provider sama dan hanya bila diaktifkan; draf gagal tanpa skor pengganti; `PROMPT_VERSION` + model tercatat di `evaluatorConfig`; `apply_guards` tetap dipakai.
+6. **Evaluasi akurasi**: `services/ai/accuracy.py` (MAE, korelasi, % selisih ≤ 10) dan `scripts/eval_ai_accuracy.py`.
+7. **Dokumen**: `docs/ai/AI_ARCHITECTURE.md`, `AI_MODEL_MAPPING.md`, `AI_COST_OPTIMIZATION.md`, `AI_SECURITY.md`; bagian "Membuat admin pertama" di `docs/devops/DEPLOYMENT.md`.
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q` (Postgres 16 + pgvector lokal) | **204 passed** (sebelumnya 152; 152 tes lama lulus tanpa diubah) |
+| `python -m mypy app --config-file mypy.ini` | no issues in 57 source files |
+| `npx vitest run` | semua lulus, termasuk `tests/admin-ai-route.test.ts` (11 tes) |
+| `npm run typecheck -w packages/contracts -w apps/frontend` | sukses |
+| `npx biome lint apps/frontend tests` | exit 0, 53 peringatan (jumlah sama seperti sebelum sesi ini) |
+| `alembic upgrade head` pada DB dev kosong | sukses sampai `f6a7b8c9d0e1` |
+| Backend (uvicorn) + frontend (`next dev`) lokal + Playwright | login admin → `/admin/ai`; ubah model, simpan ("Tersimpan. Berlaku tanpa restart."), tes koneksi menampilkan error Ollama yang jelas, riwayat perubahan tampil, tanpa overflow horizontal di 390 px |
+| `python scripts/eval_ai_accuracy.py` | `BLOCKED: folder data tidak ada: ../../data-uji` (exit 3) |
+| `curl` ke dokumentasi Groq, Google, Ollama | kode 000: diblokir proxy sandbox |
+
+## Status per item
+
+| Item | Status |
+|---|---|
+| Adapter, pengaturan, cache, audit, izin admin, pemakaian, tes koneksi (tes otomatis) | PASS |
+| Halaman admin di dev lokal | PASS (Playwright, tanpa model AI sungguhan) |
+| Tes koneksi ke model sungguhan (Ollama/Groq/Gemini) | NOT TESTED (tidak ada model/kunci di sandbox; hanya transport palsu dan galat koneksi nyata) |
+| Akurasi draf AI (MAE, korelasi, ≤ 10 poin) | **BLOCKED**: `data-uji/` tidak ada di repo dan tidak ada model tersedia. Tidak ada angka akurasi yang dilaporkan; hasil mock tidak dipakai |
+| Pemetaan model terhadap dokumentasi resmi hari ini | NOT TESTED (situs penyedia tidak terjangkau) |
+| Penghematan token dalam persen | NOT TESTED (angka di `AI_COST_OPTIMIZATION.md` adalah konstanta kode) |
+| Admin pertama di Render | BLOCKED (butuh akses shell akun pemilik) |
+| Lighthouse/E2E halaman admin | NOT TESTED |
+
+## Catatan / risiko
+
+- Format kasus uji untuk skrip akurasi didefinisikan di docstring skrip karena `data-uji/` tidak ada. Sesuaikan bila data pemilik berformat lain.
+- Cache pengaturan 15 detik per proses (satu worker saat ini).
+- Perkiraan biaya memakai satu tarif per use case, bukan per model.
+- Penyamaran identitas berbasis pola; foto scan tidak bisa disamarkan (jelas di UI admin dan `AI_SECURITY.md`).
+- Halaman admin belum mengikuti design system baru (Sesi 6).
+
+## Langkah pertama Sesi 4
+
+1. **Pemilik**: merge PR #10 setelah CI hijau; jalankan migrasi (`alembic upgrade head`) pada database produksi; buat admin pertama dengan CLI; letakkan `data-uji/` (atau tunjukkan lokasinya) bila ingin angka akurasi.
+2. Bila Ollama/Groq tersedia: jalankan `python scripts/eval_ai_accuracy.py --data-dir <folder>` untuk tiap model dan catat hasilnya.
+3. Lanjut ke isi Sesi 4 sesuai dokumen Word.
