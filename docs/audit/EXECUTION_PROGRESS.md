@@ -170,7 +170,7 @@ Status: **selesai; CI hijau di PR #10 untuk commit `fc6bbde` (semua job + `CI lu
 
 # Sesi 4: Pipeline OCR (preprocessing, struktur soal, fakta per halaman, evaluasi)
 
-Status: **kode dan tes selesai; evaluasi akurasi BLOCKED (tidak ada dataset tulisan tangan).** Dikerjakan di branch yang sama (`claude/beautiful-thompson-zphnym`), jadi PR #10 kini memuat Sesi 2, 3, dan 4. Hasil CI: lihat baris "CI" di tabel di bawah.
+Status: **kode dan tes selesai; evaluasi akurasi BLOCKED (tidak ada dataset tulisan tangan).** Dikerjakan di branch yang sama (`claude/beautiful-thompson-zphnym`), jadi PR #10 kini memuat Sesi 2, 3, dan 4. CI hijau untuk commit `e3f881c` (lihat tabel).
 
 ## Yang dikerjakan
 
@@ -199,7 +199,7 @@ Perbaikan yang ditemukan tes sendiri: estimasi kemiringan memakai konvensi sudut
 | `alembic upgrade head` → `downgrade -1` → `upgrade head` pada DB kosong | sukses, head `a7b8c9d0e1f2` |
 | `python scripts/eval_ocr.py` (folder kosong) | `STATUS: BLOCKED` (exit 3) |
 | `python scripts/eval_ocr.py --data <1 halaman sintetis di luar repo>` | berjalan; vision dilaporkan `SKIPPED` dengan alasan (kunci/Ollama tidak ada). Hanya uji kode, angkanya tidak dipakai |
-| CI (PR #10, commit sesi ini) | diisi setelah push |
+| CI (PR #10, commit `e3f881c`) | semua job hijau: deteksi perubahan, frontend, backend, Docker backend/frontend, keamanan, `CI lulus` |
 
 ## Status per item
 
