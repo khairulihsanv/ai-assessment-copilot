@@ -15,3 +15,14 @@ paths = [
   '''^scratch/test-speed\.js$''',
   '''^lib/db/prisma\.ts$''',
 ]
+
+# Dua temuan palsu (false positive) di berkas tes: string rekaan seperti "KUNCI_RAHASIA_DOSEN_12345"
+# dan nilai contoh untuk memeriksa bahwa jawaban mahasiswa tidak masuk log. Bukan kredensial nyata.
+# Dibatasi pada aturan generic-api-key dan dua berkas tes ini saja.
+[[allowlists]]
+description = "Data rekaan di tes backend"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^apps/backend/tests/test_access_control\.py$''',
+  '''^apps/backend/tests/test_production_readiness\.py$''',
+]
