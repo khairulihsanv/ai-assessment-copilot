@@ -113,7 +113,7 @@ Tes unggah yang lulus: token kedaluwarsa, token user lain, token assignment/path
 
 # Sesi 3: Arsitektur AI per use case dan halaman admin pengaturan LLM
 
-Status: **selesai ditulis dan diuji lokal; CI untuk commit ini dicek di PR #10.** Dikerjakan di branch yang sama dengan Sesi 2 (`claude/beautiful-thompson-zphnym`), karena hanya branch itu yang boleh di-push; PR #10 kini memuat Sesi 2 dan 3.
+Status: **selesai; CI hijau di PR #10 untuk commit `fc6bbde` (semua job + `CI lulus`).** Dikerjakan di branch yang sama dengan Sesi 2 (`claude/beautiful-thompson-zphnym`), karena hanya branch itu yang boleh di-push; PR #10 kini memuat Sesi 2 dan 3.
 
 ## Yang dikerjakan
 
