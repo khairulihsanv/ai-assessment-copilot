@@ -1,6 +1,6 @@
 # Audit Awal Dexa Assessment (Sesi 1)
 
-Tanggal audit: 2 Desember 2026. Basis kode: `master` @ `6d40020` (branch kerja `audit/sesi-1`).
+Tanggal audit: 2 Desember 2026 (diverifikasi ulang dan dilengkapi: 9 Desember 2026). Basis kode: `master` @ `6d40020` (branch kerja `audit/sesi-1`).
 Peran: principal architect + QA lead, *production readiness review*. Sesi ini tidak mengubah kode aplikasi.
 
 Status yang dipakai: **PASS / FAIL / PARTIAL / NOT TESTED / BLOCKED**. Setiap klaim merujuk ke
@@ -43,8 +43,8 @@ Dexa Assessment adalah monorepo dengan frontend Next.js 16 (BFF) di Vercel dan b
 |---|---|
 | CRITICAL | 1 (SEC-01) |
 | HIGH | 6 (SEC-02, SEC-10, BUG-01, BUG-02, UX-01, OPS-01) |
-| MEDIUM | 22 |
-| LOW | 22 |
+| MEDIUM | 25 |
+| LOW | 23 |
 | INFO | 1 (PERF-04) |
 
 Usulan pembagian sesi (asumsi, karena prompt sesi 2–7 belum ada di repo):
@@ -92,7 +92,12 @@ Detail dan diagram: [`docs/architecture/SYSTEM_ARCHITECTURE.md`](../architecture
 | Kontrak | Zod schema bersama | `packages/contracts` |
 | CI | GitHub Actions: frontend (typecheck, vitest, build) + backend (pytest, mypy) | `.github/workflows/ci.yml` |
 
-Endpoint backend: 52 (daftar lengkap di dokumen arsitektur). File route BFF: 34, berisi 47 panggilan ke backend. Semua panggilan cocok dengan endpoint yang ada **kecuali satu**: `PUT /classes/{id}/rubrics/{id}` (BUG-01).
+Endpoint backend: 52 (daftar lengkap di dokumen arsitektur). File route BFF: 34 (termasuk 2 route warisan tanpa pemanggil, DEBT-11), berisi 47 panggilan ke backend. Semua panggilan cocok dengan endpoint yang ada **kecuali satu**: `PUT /classes/{id}/rubrics/{id}` (BUG-01).
+
+**Inventaris struktur folder & dependensi utama:**
+- Struktur root: `apps/frontend` (Next.js 16 + BFF), `apps/backend/app` (FastAPI aktif), `apps/backend/src` (backend TS lama, DEBT-09), `packages/contracts` (skema Zod bersama), `prisma/` (skema lama tidak dipakai backend, DEBT-02), `tests/` (unit Vitest + Playwright E2E), `scripts/`, `scratch/` (DEBT-03), `deploy/` (Tailscale), `docs/`.
+- Dependensi frontend (`apps/frontend/package.json`): runtime aktif `next` 16.3.5, `react`/`react-dom` 19.2.8, `@base-ui/react`, `class-variance-authority`, `jsonwebtoken`, `server-only`, `tw-animate-css`, `zod`, `zustand`, `@dexa/contracts`, plus `lucide-react`/`clsx`/`tailwind-merge` (keliru ditaruh di `devDependencies`). Dependensi tidak terpakai/mati di `dependencies`: `@huggingface/transformers`, `@prisma/client`, `@tanstack/react-query`, `bcryptjs`, `cn`, `dompurify`, `jszip`, `mammoth`, `next-auth`, `pdf-parse`, `shadcn` (DEBT-02/08/10, SEC-10).
+- Dependensi backend (`apps/backend/requirements.txt`): `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `pyjwt`, `bcrypt`, `python-multipart`, `psycopg[binary]`, `alembic`, `pgvector`, `httpx`, `pypdf`, `python-docx`, `python-pptx`, `rapidocr-onnxruntime`, `pypdfium2`, serta paket tidak dipakai/tes di produksi (`psycopg2-binary`, `passlib`, `pytest`, `pytest-asyncio`, OPS-05). Paket yang di-import langsung di kode tetapi belum dicantumkan eksplisit: `sqlalchemy` dan `pillow` (DEBT-10).
 
 ---
 
@@ -190,6 +195,11 @@ Format: **ID · severity · judul** — lokasi · bukti · dampak · usulan · s
 
 **BUG-11 · LOW · Retrieval dokumen acuan memakai semua versi yang pernah disetujui; Reference Set tidak dipakai** — query di `apps/backend/app/routers/submissions.py:1031` hanya menyaring `extractionStatus = 'APPROVED'`; `ReferenceSetVersion` tidak dirujuk di layanan penilaian. Sesi 5.
 
+**BUG-12 · MEDIUM · Ekstraksi dokumen acuan `.txt`/`.pptx` rusak dan unggah tanpa validasi tipe berkas**
+- Lokasi: `apps/backend/app/routers/assignments.py:63` (`ext = "PDF" if version.mimeType == "application/pdf" or version.originalName.endswith(".pdf") else "DOCX"` — case-sensitive dan rawan `AttributeError` bila `originalName` `None`), `assignments.py:655-660` (tidak memvalidasi ekstensi/MIME sebelum menyimpan ke storage), dan `apps/backend/app/routers/documents.py:134-139` (`approve_document_version` hanya mengenali `.pdf`/`.docx` lalu jatuh ke `"TEXT"` untuk `.pptx`).
+- Dampak: materi acuan `.txt` atau `.pptx` gagal diekstrak dengan benar meskipun `extractor_service.py` mendukung keduanya, dan berkas bertipe sembarang bisa tersimpan ke disk.
+- Usulan: validasi ekstensi yang diizinkan (`.pdf`, `.docx`, `.txt`, `.pptx`) di `upload_reference_document` dan gunakan fungsi deteksi tipe berkas yang seragam. Sesi 5.
+
 **DATA-01 · MEDIUM · Tenggat tugas lama tersimpan dalam jam WIB**
 - Konteks: sejak PR #4 (26 Nov 2026) kolom waktu disimpan sebagai UTC (`UTCDateTime` di `apps/backend/app/models/models.py`). Tugas yang dibuat sebelumnya lewat form lama tersimpan dengan jam WIB tanpa zona waktu, sehingga sekarang tampil +7 jam.
 - Usulan: daftar tugas yang dibuat sebelum 26 Nov dan minta dosen menyimpan ulang tenggatnya, atau migrasi data satu kali setelah persetujuan pemilik. **Tidak boleh dijalankan tanpa izin** (data produksi). Sesi 3.
@@ -207,9 +217,14 @@ Format: **ID · severity · judul** — lokasi · bukti · dampak · usulan · s
 
 **UX-04 · LOW · Rubrik tidak bisa diedit setelah tugas dinilai tanpa peringatan** — terkait BUG-04; UI tidak memberi tahu bahwa mengubah rubrik memengaruhi nilai yang sudah dirilis. Sesi 4.
 
+**UX-05 · MEDIUM · Tidak ada `error.tsx` / `not-found.tsx` dan kegagalan backend tampil sebagai state kosong atau 404 palsu**
+- Lokasi: tidak ada berkas `error.tsx` maupun `not-found.tsx` di seluruh `apps/frontend/src/app/`; `apps/frontend/src/app/(dashboard)/assignments/page.tsx:20` (`throw new Error("Gagal memuat ringkasan tugas dari server")`); `classes/page.tsx:21-22`, `grading/page.tsx:13,23`, `rubrics/page.tsx:21-27`, `dashboard/page.tsx:46-50` (`StudentDashboard` tidak menerima prop `unavailable`) mengabaikan status `ok=false`; `classes/[classId]/page.tsx:48-50` (dan halaman detail dinamis lain) memanggil `notFound()` untuk semua `!res.ok` termasuk 503 backend offline.
+- Dampak: saat backend mati/error, `/assignments` jatuh ke layar error generik Next.js, `/classes` menampilkan "Belum Ada Kelas", `/rubrics` menampilkan "Belum Ada Kelas Kuliah", `/grading` dan beranda mahasiswa kosong tanpa pemberitahuan gangguan, serta halaman detail menampilkan 404 palsu.
+- Usulan: tambahkan `app/(dashboard)/error.tsx` dan `app/not-found.tsx`, tampilkan banner gangguan pada semua halaman daftar dan `StudentDashboard` saat `!ok`, dan bedakan `404` dari `5xx`. Sesi 4.
+
 ### 4.4 Performa
 
-**PERF-01 · MEDIUM · Kerja sinkron di route `async`** — `apps/backend/app/routers/documents.py:102` (`async def approve_document_version`) mengekstrak teks secara sinkron (`:140`) dan membuat embedding satu per satu per chunk (`:172`); `submissions.py:616` dan `:709` memanggil `storage.save_sync` langsung di route `async`. Dengan satu worker uvicorn, ini menahan semua permintaan lain. Sesi 6.
+**PERF-01 · MEDIUM · Kerja sinkron di route `async`** — `apps/backend/app/routers/documents.py:102` (`async def approve_document_version`) mengekstrak teks secara sinkron (`:140`) dan membuat embedding satu per satu per chunk (`:172`); `submissions.py:616` dan `:709` serta `assignments.py:660` (`async def upload_reference_document`) memanggil `storage.save_sync` langsung di route `async`; `rubrics.py:75` (`create_rubric`) dan `:183` (`update_rubric`) memakai `async def` dengan `db: Session` sinkron serta pemanggilan `generate_embedding` berurutan per kriteria. Dengan satu worker uvicorn, ini menahan permintaan lain. Sesi 6.
 
 **PERF-02 · MEDIUM · Gambar scan yang tidak jadi dikumpulkan tidak pernah dihapus** — `apps/backend/app/routers/submissions.py:330` menyimpan setiap halaman yang dipindai ke storage; tidak ada pembersihan. Mahasiswa bisa memenuhi disk laptop produksi. Sesi 6.
 
@@ -265,6 +280,15 @@ Temuan:
 
 **DEBT-09 · LOW · `print` dan legacy TS backend** — `apps/backend/app/routers/assignments.py:90` memakai `print` untuk error; `apps/backend/src/` (TS lama) masih ter-track dan dirujuk oleh `scripts/test-ai-grading.ts` serta dua tes root. Sesi 7.
 
+**DEBT-10 · MEDIUM · Banyak dependensi produksi frontend tidak dipakai dan dependensi langsung backend tidak dideklarasikan**
+- Lokasi: `apps/frontend/package.json:15-34` mencantumkan `@huggingface/transformers`, `next-auth` (`^5.0.0-beta.32`), `bcryptjs`, `dompurify`, `jszip`, `cn` (0 import di `apps/frontend/src`), serta `mammoth` dan `pdf-parse` (hanya dipakai modul mati `src/server/ai/extract-text.ts`); sementara `lucide-react`, `clsx`, dan `tailwind-merge` berada di `devDependencies` bukan `dependencies`. Di backend, `apps/backend/requirements.txt` tidak mencantumkan `sqlalchemy` dan `pillow` meski keduanya di-import langsung di kode aplikasi (hanya terpasang transitif).
+- Dampak: memperbesar `node_modules`, memperluas permukaan kerentanan `npm audit`, dan membuat instalasi backend bergantung pada dependensi transitif.
+- Usulan: hapus paket tidak terpakai di frontend, rapikan klasifikasi `dependencies`/`devDependencies`, dan deklarasikan `sqlalchemy` serta `pillow` di `requirements.txt`. Sesi 7.
+
+**DEBT-11 · LOW · Dua route BFF warisan tanpa pemanggil**
+- Lokasi: `apps/frontend/src/app/api/auth/[...nextauth]/route.ts` (stub NextAuth lama, 0 pemanggil) dan `apps/frontend/src/app/api/classes/[classId]/enroll/route.ts` (duplikat `/api/classes/join` yang mengabaikan parameter `classId`, 0 pemanggil).
+- Usulan: hapus kedua route saat pembersihan kode mati. Sesi 7.
+
 ---
 
 ## 5. Sudah diperbaiki sebelum sesi ini (rujukan)
@@ -286,7 +310,7 @@ Temuan:
 1. **Hari ini, oleh pemilik repo**: SEC-01 (reset password Neon), SEC-02 (pastikan semua deployment memakai secret sendiri).
 2. **Sesi 2 (keamanan)**: hapus `scratch/`, secret scanning di CI, SEC-03 … SEC-09, SEC-12, SEC-13.
 3. **Sesi 3 (integritas data & alur nilai)**: BUG-01 + BUG-04 bersamaan, BUG-03, BUG-05, BUG-06, BUG-08, BUG-09, DATA-01 (dengan izin).
-4. **Sesi 4 (frontend & alur UI)**: BUG-02, UX-01, BUG-07, UX-04.
-5. **Sesi 5 (AI/RAG/OCR)**: AI-01 (ukur akurasi), UX-02, BUG-10, BUG-11, AI-02, AI-03.
+4. **Sesi 4 (frontend & alur UI)**: BUG-02, UX-01, UX-05, BUG-07, UX-04.
+5. **Sesi 5 (AI/RAG/OCR)**: AI-01 (ukur akurasi), UX-02, BUG-10, BUG-11, BUG-12, AI-02, AI-03.
 6. **Sesi 6 (performa, infra, deploy)**: OPS-01, OPS-02, OPS-03, SEC-11, PERF-01 … PERF-03, PERF-05, OPS-06.
-7. **Sesi 7 (kebersihan, CI, dependensi)**: SEC-10, OPS-04, OPS-05, DEBT-01 … DEBT-09.
+7. **Sesi 7 (kebersihan, CI, dependensi)**: SEC-10, OPS-04, OPS-05, DEBT-01 … DEBT-11.

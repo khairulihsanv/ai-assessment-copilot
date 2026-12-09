@@ -37,7 +37,7 @@ flowchart LR
 | Komponen | Kode | Catatan |
 |---|---|---|
 | UI | `apps/frontend/src/app/(dashboard)`, `(auth)`, `(marketing)`, `components/features/*` | Server Components mengambil data lewat `fetchFromBackend` (`src/server/api/backend-client.ts`); komponen klien memanggil `/api/*`. |
-| BFF | `apps/frontend/src/app/api/**/route.ts` (34 file route) | Memverifikasi cookie, menandatangani token internal 1 jam (`src/server/auth/internal.ts`), meneruskan ke backend. Tidak menyimpan data. |
+| BFF | `apps/frontend/src/app/api/**/route.ts` (34 file route; termasuk 2 route warisan tanpa pemanggil: `auth/[...nextauth]` dan `classes/[classId]/enroll`) | Memverifikasi cookie, menandatangani token internal 1 jam (`src/server/auth/internal.ts`), meneruskan ke backend. Tidak menyimpan data. |
 | Proxy halaman | `apps/frontend/src/proxy.ts` | Mengalihkan ke `/login` bila JWT cookie tidak valid. |
 | Backend | `apps/backend/app/main.py`, 12 router, 13 modul service | Semua aturan bisnis dan otorisasi. Gzip untuk respons ≥1 KB. |
 | Job AI | `app/services/grading_jobs.py` | Task asyncio di memori, satu antrean (`Semaphore(1)`), hilang saat restart. |
@@ -184,7 +184,7 @@ Migrasi Alembic: `8ccc2844ad01_baseline_schema`, `a1b2c3d4e5f6_verify_pgvector_a
 | POST | `/ai/extract-text`, `/ai/test` · GET `/ai/status` | `routers/ai.py` |
 | GET | `/health`, `/health/ready` | `routers/health.py` |
 
-Endpoint tanpa pemanggil di UI: `PATCH/DELETE /classes/{id}`, `PATCH/DELETE …/assignments/{aid}`, `POST …/revert-finalize` (tanpa route BFF), seluruh dokumen acuan & reference set, `POST /submissions/{sid}/grade` (versi sinkron lama), `/auth/me`. Ketidakcocokan metode: UI/BFF memakai `PUT` untuk edit rubrik, backend hanya `PATCH` (BUG-01).
+Endpoint tanpa pemanggil di UI: `PATCH/DELETE /classes/{id}`, `PATCH/DELETE …/assignments/{aid}`, `POST …/revert-finalize` (tanpa route BFF), seluruh dokumen acuan & reference set, `POST /submissions/{sid}/grade` (versi sinkron lama), `/auth/me`. Route BFF warisan tanpa pemanggil di UI: `/api/auth/[...nextauth]` dan `/api/classes/[classId]/enroll` (DEBT-11). Ketidakcocokan metode: UI/BFF memakai `PUT` untuk edit rubrik, backend hanya `PATCH` (BUG-01).
 
 ## 7. Konfigurasi dan deploy
 
