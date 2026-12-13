@@ -30,6 +30,7 @@ Status: **PASS** = diperbaiki dan ada tes yang lulus · **PARTIAL** = sebagian �
 | **SEC-19** | MEDIUM | Tanpa perlindungan CSRF di BFF untuk request lintas situs | PASS (baru) |
 | **SEC-20** | LOW | Berkas tersimpan hilang → 500 dengan jejak error | PASS (baru) |
 | **SEC-21** | LOW | Pesan exception mentah (path, URL internal) diteruskan ke pengguna | PASS (baru) |
+| **SEC-22** | LOW | Token kedaluwarsa masih diterima sampai 60 detik (leeway jam juga berlaku untuk `exp`) | PASS (baru, ditemukan E2E) |
 
 Semua CRITICAL/HIGH yang bisa diperbaiki dari kode sudah diperbaiki dan dites. SEC-01 hanya bisa ditutup oleh pemilik (rotasi kredensial).
 
@@ -83,6 +84,11 @@ Semua CRITICAL/HIGH yang bisa diperbaiki dari kode sudah diperbaiki dan dites. S
 - Exception dari pustaka pihak ketiga diganti pesan generik dan dicatat ke log (`submissions._user_message`, `documents.py`, `ai.py`).
 - Handler error produksi tidak mengirim stack trace.
 - **Tes**: `test_ai_endpoints_refuse_students`, `test_ai_status_does_not_reveal_internal_url`, `test_production_errors_have_no_stack_trace`.
+
+### SEC-22 — Leeway jam memperpanjang umur token
+- Commit `648ebf8` menambahkan `leeway=60` pada `jwt.decode` agar penanda yang jamnya lebih cepat (`iat`/`nbf` di masa depan) tidak ditolak. Leeway itu ikut berlaku untuk `exp`, sehingga token yang kedaluwarsa masih diterima hingga 60 detik. Ditemukan oleh E2E `03-access-control` #6 (token `exp` −10 detik diterima).
+- Perbaikan: `decode_access_token` memeriksa ulang `exp` tanpa leeway; toleransi untuk `iat` tetap.
+- **Tes**: `test_expiry_is_strict_but_a_slow_clock_is_tolerated` (merah sebelum perbaikan, hijau sesudahnya).
 
 ### SEC-20 — Berkas hilang
 Handler global `FileNotFoundError` → 404 "Berkas tidak ditemukan di penyimpanan…". Tes: `test_missing_stored_file_is_404_not_500`.
@@ -145,8 +151,8 @@ Hasil di sandbox Sesi 5:
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `test_security_session5.py` | 80 passed |
-| Seluruh backend | 325 passed |
+| `test_security_session5.py` | 81 passed (80 + tes SEC-22) |
+| Seluruh backend | 339 passed |
 | mypy | bersih |
 | csrf vitest | 6 passed |
 | gitleaks | 2 false positive, SEC-01 ditemukan manual |

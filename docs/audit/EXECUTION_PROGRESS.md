@@ -227,3 +227,97 @@ Perbaikan yang ditemukan tes sendiri: estimasi kemiringan memakai konvensi sudut
 1. **Pemilik**: merge PR #10; jalankan `alembic upgrade head` di produksi (dua migrasi baru sejak Sesi 2: `f6a7b8c9d0e1`, `a7b8c9d0e1f2`, keduanya non-destruktif); buat admin pertama dengan CLI; reset kata sandi Neon (SEC-01).
 2. **Pemilik** (bila ingin angka akurasi): siapkan `data-uji/ocr/` sesuai README-nya dan jalankan `scripts/eval_ocr.py` serta `scripts/eval_ai_accuracy.py` di mesin yang punya Ollama/Groq; salin hasil ke `OCR_EVALUATION.md`.
 3. Lanjut ke isi Sesi 5 sesuai dokumen Word.
+
+---
+
+# Sesi 5: Keamanan, performa, kebersihan repo, pengujian
+
+Status: **selesai untuk semua yang bisa dikerjakan dari kode.** SEC-01 (rotasi kata sandi Neon) tetap **BLOCKED** di sisi pemilik. Penghapusan folder besar dan dokumen menunggu persetujuan (`REPOSITORY_CLEANUP.md` §B). Spec E2E 05 (dashboard dosen) **FAIL** dan sudah gagal sebelum sesi ini. Dikerjakan di branch `claude/beautiful-thompson-zphnym` setelah PR #10 di-merge (`9f6ac7e`).
+
+## Yang dikerjakan
+
+### A. Keamanan → `docs/security/SECURITY_AUDIT.md`
+- SEC-01..22 ditinjau. Temuan baru yang diperbaiki dengan tes:
+  - **SEC-17 HIGH**: IDOR detail rubrik berisi kunci jawaban.
+  - SEC-18: bom piksel.
+  - SEC-19: CSRF di BFF.
+  - SEC-20: berkas hilang → 404.
+  - SEC-21: pesan exception mentah.
+  - SEC-22: token kedaluwarsa diterima sampai 60 detik akibat leeway jam; ditemukan oleh E2E.
+- Juga ditambahkan:
+  - Batas laju dan batas ukuran body.
+  - Pencabutan token saat logout (`users.tokenVersion`, migrasi `b8c9d0e1f2a3`).
+  - Klaim token ketat di proxy.
+  - Header keamanan.
+  - `encodeURIComponent` pada path BFF.
+- **SEC-01 CRITICAL BLOCKED**: kata sandi Neon ada di riwayat git sejak `c5010a8`. `scratch/` sudah dilepas dari git, tetapi riwayat tidak ditulis ulang (dilarang). Rotasi kata sandi hanya bisa dilakukan pemilik.
+
+### B. Performa → `docs/performance/PERFORMANCE_AUDIT.md`
+- Diukur dengan data sintetis 204 pengumpulan (`scripts/seed_perf.py`):
+
+  | Endpoint | Query | Waktu |
+  |---|---|---|
+  | Detail kelas | 232 → 13 | 152 → 34 ms |
+  | Daftar tugas | 148 → 9 | 103 → 26 ms |
+  | Detail tugas (dosen) | 181 → 13 | 122 → 32 ms; ukuran 153 → 48 KB |
+  | Tampilan tugas mahasiswa | 90 → 13 | — |
+
+- 12 indeks foreign key (migrasi `c9d0e1f2a3b4`, `if_not_exists`).
+- Pagination opsional (`limit`/`offset` + `X-Total-Count`) di hub penilaian dan daftar pengumpulan. **PARTIAL**: UI belum memakainya.
+- Lighthouse, median 3 run: login mobile 74 → 91 (CLS 0,286 → 0); halaman lain tetap. Tidak ada perbaikan yang diklaim tanpa angka.
+- Pengaman N+1 berupa tes jumlah query konstan (`test_performance_session5.py`).
+
+### C. Kebersihan repo → `docs/maintenance/REPOSITORY_CLEANUP.md`
+- `.gitignore`: pola `storage/` yang tadinya menyembunyikan folder sumber diganti path spesifik; ditambah cache mypy/ruff, log, dan laporan Playwright.
+- `git rm --cached scratch` (7 berkas, termasuk berkas SEC-01).
+- 7 berkas yang terbukti tidak dipakai dihapus.
+- Dependensi `next-auth`, `jszip`, `cn` dicopot.
+- `.dockerignore` root dan backend dirapikan.
+- **Menunggu persetujuan pemilik (B1–B7)**: `apps/backend/src`, Prisma (seed E2E perlu dipindah dulu), ekstraksi teks lama di frontend, skrip lain, dokumen ganda, audit dependensi dev, allowlist gitleaks.
+
+### D. Pengujian → `docs/testing/TEST_PLAN.md`, `docs/testing/TEST_RESULTS.md`
+- Rencana per lapisan untuk alur dosen dan mahasiswa: scan, AI tidak tersedia, berkas besar, akses tanpa izin, request bersamaan, ponsel 360–390 px. Celah ditandai NOT TESTED.
+- E2E memakai **AI stub** (ditulis jelas di kedua dokumen).
+- Locator lama di spec 01/02/03 diselaraskan tanpa melonggarkan pemeriksaan. Klik tab yang dulu opsional kini wajib.
+- Tes baru: lebar 360/390 px (E2E 04 #4).
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q` (Postgres 16 + pgvector) | **339 passed** (245 di akhir Sesi 4 → +94, termasuk 81 kasus keamanan dan 13 kasus performa) |
+| `python -m mypy app --config-file mypy.ini` | no issues in 64 source files |
+| `pip-audit -r requirements.txt` | tidak ada kerentanan |
+| `alembic upgrade head` → `downgrade a7b8c9d0e1f2` → `upgrade head` | sukses, head `c9d0e1f2a3b4` |
+| `npx vitest run` | 83 passed (12 berkas) |
+| `tsc --noEmit` (frontend), `biome lint --diagnostic-level=error`, `npm run build:frontend` | bersih / 0 error / sukses |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| `npm run test:e2e` (AI stub) | 21 passed, 12 failed (semuanya spec 05, sudah gagal sebelumnya), 1 skipped |
+| CI | lihat `docs/testing/TEST_RESULTS.md` §4 |
+
+## Status per item
+
+| Item | Status |
+|---|---|
+| CRITICAL/HIGH yang bisa diperbaiki dari kode (SEC-17, dan seterusnya) | PASS, dengan tes |
+| SEC-01 rotasi kredensial Neon | **BLOCKED** (pemilik) |
+| N+1, indeks, ukuran respons | PASS |
+| Pagination di UI | PARTIAL |
+| Lighthouse | PASS (login membaik; halaman lain tetap) |
+| Kebersihan repo, bagian yang aman | PASS |
+| Penghapusan folder besar dan dokumen | Menunggu persetujuan |
+| E2E alur inti, akses, responsif | PASS |
+| E2E dashboard dosen (spec 05) | FAIL (sudah ada sebelumnya, perlu ditulis ulang) |
+| Scan lewat browser, AI gagal lewat UI, konkurensi paralel, unggah 25 MB nyata | NOT TESTED |
+| Akurasi OCR/AI | BLOCKED (dataset) |
+
+## Tindakan pemilik
+
+1. Merge PR Sesi 5, lalu `alembic upgrade head` di produksi. Migrasi baru sejak produksi terakhir: `f6a7b8c9d0e1`, `a7b8c9d0e1f2`, `b8c9d0e1f2a3`, `c9d0e1f2a3b4`. Semuanya non-destruktif. `b8c9d0e1f2a3` menambah kolom `tokenVersion` default 0.
+2. **Reset kata sandi Neon (SEC-01).**
+3. Putuskan item B1–B7 di `REPOSITORY_CLEANUP.md`.
+4. Buat admin pertama lewat CLI; siapkan dataset OCR/AI bila ingin angka akurasi.
+
+## Langkah pertama Sesi 6
+
+Mulai sesuai dokumen Word. Bila pemilik menyetujui B1–B7, kerjakan penghapusan itu lebih dulu dalam commit terpisah.
