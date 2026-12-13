@@ -27,7 +27,7 @@ INTERNAL_API_SECRET=test-secret-test-secret-test-secret-123
 | npm audit produksi | `npm audit --omit=dev` | 0 vulnerabilities | PASS |
 | npm audit dev | `npm audit` | ada temuan dev-only (lihat `REPOSITORY_CLEANUP.md` B6) | PARTIAL |
 | E2E (AI **stub**) | lihat §2 | 21 passed, 12 failed, 1 skipped | PARTIAL |
-| CI GitHub Actions | PR ke master | lihat §4 | lihat §4 |
+| CI GitHub Actions | PR #11 ke master | semua job hijau pada `c9e7e6b` | PASS |
 
 ## 2. E2E Playwright (AI stub)
 
@@ -106,4 +106,7 @@ CI berjalan pada pull request ke `master`.
 
 | Commit | Run | Hasil |
 |---|---|---|
-| (diisi setelah PR dibuka) | | |
+| `a7801ac` | [run 49133645954](https://github.com/khairulihsanv/ai-assessment-copilot/actions/runs/49133645954) | FAIL: job "Keamanan" (gitleaks menemukan 2 false positive baru dari sesi ini). Job lain hijau. |
+| `c9e7e6b` | [run 49134311468](https://github.com/khairulihsanv/ai-assessment-copilot/actions/runs/49134311468) | **PASS**: deteksi perubahan, frontend (lint, typecheck, tes, build), backend (pytest, mypy), Docker backend/frontend, keamanan, `CI lulus` |
+
+PR: [khairulihsanv/ai-assessment-copilot#11](https://github.com/khairulihsanv/ai-assessment-copilot/pull/11). Commit sesudah `c9e7e6b` hanya mengubah dokumen ini dan `EXECUTION_PROGRESS.md`.

@@ -293,7 +293,7 @@ Status: **selesai untuk semua yang bisa dikerjakan dari kode.** SEC-01 (rotasi k
 | `tsc --noEmit` (frontend), `biome lint --diagnostic-level=error`, `npm run build:frontend` | bersih / 0 error / sukses |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | `npm run test:e2e` (AI stub) | 21 passed, 12 failed (semuanya spec 05, sudah gagal sebelumnya), 1 skipped |
-| CI | lihat `docs/testing/TEST_RESULTS.md` §4 |
+| CI (PR #11, commit `c9e7e6b`) | semua job hijau, [run 49134311468](https://github.com/khairulihsanv/ai-assessment-copilot/actions/runs/49134311468). Run sebelumnya merah karena 2 false positive gitleaks, lalu dikecualikan secara sempit |
 
 ## Status per item
 
