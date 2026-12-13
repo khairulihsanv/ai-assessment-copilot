@@ -40,6 +40,15 @@ export function formatDeadline(date: Date | string): string {
   return relative === formatDate(d) ? formatDateTime(d) : `${formatDateTime(d)} (${relative})`;
 }
 
+/**
+ * A score as people read it: at most two decimals, Indonesian decimal comma, no trailing zeros.
+ * 86.66666666666667 -> "86,67", 70 -> "70", null -> "–". Rounding is for display only.
+ */
+export function formatScore(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "–";
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
+}
+
 export function truncateText(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
   return `${text.slice(0, maxLength).trimEnd()}…`;

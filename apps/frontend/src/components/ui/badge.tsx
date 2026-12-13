@@ -15,6 +15,14 @@ const badgeVariants = cva(
         outline: "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
         ghost: "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // Status vocabulary of the workspace. draft = an AI suggestion, decision = the lecturer's
+        // released or final score. Everything else is a plain state.
+        draft: "border-dashed border-draft-border bg-draft-bg text-draft-fg",
+        decision: "bg-decision-bg text-decision-fg",
+        success: "border-success-border bg-success-bg text-success-fg",
+        warning: "border-warning-border bg-warning-bg text-warning-fg",
+        danger: "border-danger-border bg-danger-bg text-danger-fg",
+        neutral: "border-border bg-muted text-muted-foreground",
       },
     },
     defaultVariants: {

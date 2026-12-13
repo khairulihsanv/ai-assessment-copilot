@@ -7,6 +7,7 @@ export {
   formatDateTime,
   formatDeadline,
   formatRelativeTime,
+  formatScore,
   generateEnrollmentKey,
   getInitials,
   MAX_FILE_SIZE,
