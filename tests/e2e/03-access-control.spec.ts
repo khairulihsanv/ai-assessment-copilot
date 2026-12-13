@@ -203,10 +203,16 @@ test.describe("E2E Pemeriksaan Akses & Keamanan Sistem", () => {
     const loginData = await loginRes.json();
     const validUserId = loginData.user.id;
     expect(validUserId).toBeTruthy();
+    // Versi token sesi (tv) ikut ditandatangani: setelah logout di spec lain, tv naik dan
+    // token tanpa tv yang benar memang harus ditolak backend.
+    const session = (await request.storageState()).cookies.find((c) => c.name === "dexa_session");
+    expect(session).toBeTruthy();
+    const sessionClaims = jwt.decode(session!.value) as { tv?: number } | null;
+    const tv = typeof sessionClaims?.tv === "number" ? sessionClaims.tv : 0;
 
     // KONTROL POSITIF: Token valid untuk user terdaftar di DB harus diterima backend
     const validToken = jwt.sign(
-      { sub: validUserId, role: "DOSEN", iss: "dexa-backend", aud: "dexa-client" },
+      { sub: validUserId, role: "DOSEN", tv, iss: "dexa-backend", aud: "dexa-client" },
       secret,
       { algorithm: "HS256", expiresIn: "5m" },
     );
