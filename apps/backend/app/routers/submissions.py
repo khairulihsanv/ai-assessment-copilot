@@ -66,6 +66,7 @@ from app.services.ocr_service import (
 )
 from app.services.storage_service import content_disposition, storage
 from app.security.rate_limit import rate_limit
+from app.routers.pagination import Page, apply_page, page_params
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,8 @@ def _max_upload_bytes() -> int:
 def list_submissions(
     class_id: str,
     assignment_id: str,
+    response: Response,
+    page: Page = Depends(page_params),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -132,8 +135,8 @@ def list_submissions(
     if not is_privileged:
         query = query.filter(Submission.mahasiswaId == current_user.id)
 
-    submissions = (
-        query.order_by(Submission.createdAt.desc())
+    query = (
+        query.order_by(Submission.createdAt.desc(), Submission.id)
         .options(
             joinedload(Submission.user),
             selectinload(Submission.grades),
@@ -162,8 +165,8 @@ def list_submissions(
                 else []
             ),
         )
-        .all()
     )
+    submissions = apply_page(query, page, response).all()
 
     result = []
     for s in submissions:

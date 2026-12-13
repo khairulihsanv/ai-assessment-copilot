@@ -11,7 +11,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models.enums import (
@@ -32,6 +32,7 @@ from app.models.models import (
     ReferenceSetVersion,
     Rubric,
     Submission,
+    SubmissionVersion,
     User,
 )
 from app.schemas.assignment_schemas import (
@@ -101,6 +102,19 @@ def process_document_version_background(db_session_factory, version_id: str):
         db.close()
 
 
+def _version_summary_loader():
+    """Load a submission's versions without their (large) answer text: lists only show number, type and time."""
+    return selectinload(Submission.versions).load_only(
+        SubmissionVersion.id,
+        SubmissionVersion.submissionId,
+        SubmissionVersion.versionNumber,
+        SubmissionVersion.type,
+        SubmissionVersion.fileUrl,
+        SubmissionVersion.fileName,
+        SubmissionVersion.submittedAt,
+    )
+
+
 @assignments_router.get("/classes/{class_id}/assignments")
 def list_assignments(
     class_id: str,
@@ -127,14 +141,27 @@ def list_assignments(
     if not is_privileged:
         query = query.filter(Assignment.status != AssignmentStatus.DRAFT)
 
-    assignments = query.order_by(Assignment.dueDate.asc()).all()
+    assignments = (
+        query.options(selectinload(Assignment.rubric).selectinload(Rubric.criteria))
+        .order_by(Assignment.dueDate.asc())
+        .all()
+    )
+
+    # Every task's submissions, grades and version list in three queries, not three per task.
+    sub_query = (
+        db.query(Submission)
+        .options(selectinload(Submission.grades), _version_summary_loader())
+        .filter(Submission.assignmentId.in_([a.id for a in assignments]))
+    )
+    if not is_privileged:
+        sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
+    subs_by_assignment: dict[str, list[Submission]] = {}
+    for sub in sub_query.all():
+        subs_by_assignment.setdefault(sub.assignmentId, []).append(sub)
 
     result = []
     for a in assignments:
-        sub_query = db.query(Submission).filter(Submission.assignmentId == a.id)
-        if not is_privileged:
-            sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
-        subs = sub_query.all()
+        subs = subs_by_assignment.get(a.id, [])
 
         subs_data = []
         for s in subs:
@@ -304,7 +331,11 @@ def get_assignment_detail(
     if not a:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
-    sub_query = db.query(Submission).filter(Submission.assignmentId == a.id)
+    versions_loader = _version_summary_loader() if is_privileged else selectinload(Submission.versions)
+    loaders = [selectinload(Submission.grades), versions_loader, selectinload(Submission.user)]
+    if is_privileged:
+        loaders.append(selectinload(Submission.evaluations))
+    sub_query = db.query(Submission).options(*loaders).filter(Submission.assignmentId == a.id)
     if not is_privileged:
         sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
     subs = sub_query.all()
@@ -364,7 +395,9 @@ def get_assignment_detail(
                     "type": v.type.value if hasattr(v.type, "value") else str(v.type),
                     "fileUrl": v.fileUrl,
                     "fileName": v.fileName,
-                    "content": v.content,
+                    # A student needs their own text to edit it; the lecturer's list never shows it
+                    # (the review page loads it), and it was most of this response.
+                    **({} if is_privileged else {"content": v.content}),
                     "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
                 }
                 for v in s.versions
@@ -426,7 +459,7 @@ def get_assignment_detail(
                     if e.user
                     else None,
                 }
-                for e in cls.enrollments
+                for e in db.query(Enrollment).options(selectinload(Enrollment.user)).filter(Enrollment.classId == cls.id)
             ],
         },
         "rubric": rubric_data,

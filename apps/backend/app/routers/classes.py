@@ -2,7 +2,8 @@ import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models.enums import AssignmentStatus, ClassRole, Role
@@ -12,6 +13,7 @@ from app.models.models import (
     Enrollment,
     Rubric,
     Submission,
+    SubmissionVersion,
     User,
 )
 from app.schemas.class_schemas import (
@@ -197,6 +199,7 @@ def get_class_detail(
     # Enrollments
     enrollment_list = (
         db.query(Enrollment)
+        .options(selectinload(Enrollment.user))
         .filter(Enrollment.classId == class_id)
         .order_by(Enrollment.joinedAt.asc())
         .all()
@@ -225,12 +228,37 @@ def get_class_detail(
         assign_query = assign_query.filter(Assignment.status != AssignmentStatus.DRAFT)
     assignments = assign_query.order_by(Assignment.dueDate.asc()).all()
 
+    # One query each for submissions, their grades and their versions, and the counts (not per task).
+    assignment_ids = [a.id for a in assignments]
+    sub_query = (
+        db.query(Submission)
+        .options(
+            selectinload(Submission.grades),
+            selectinload(Submission.versions).load_only(
+                SubmissionVersion.id,
+                SubmissionVersion.submissionId,
+                SubmissionVersion.versionNumber,
+                SubmissionVersion.type,
+                SubmissionVersion.submittedAt,
+            ),
+        )
+        .filter(Submission.assignmentId.in_(assignment_ids))
+    )
+    if not is_privileged:
+        sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
+    subs_by_assignment: dict[str, list[Submission]] = {}
+    for s in sub_query.all():
+        subs_by_assignment.setdefault(s.assignmentId, []).append(s)
+    counts = dict(
+        db.query(Submission.assignmentId, func.count(Submission.id))
+        .filter(Submission.assignmentId.in_(assignment_ids))
+        .group_by(Submission.assignmentId)
+        .all()
+    ) if assignment_ids else {}
+
     assignments_data = []
     for a in assignments:
-        sub_query = db.query(Submission).filter(Submission.assignmentId == a.id)
-        if not is_privileged:
-            sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
-        subs = sub_query.all()
+        subs = subs_by_assignment.get(a.id, [])
 
         subs_data = []
         for s in subs:
@@ -269,7 +297,7 @@ def get_class_detail(
                 ],
             })
 
-        sub_count = db.query(Submission).filter(Submission.assignmentId == a.id).count()
+        sub_count = counts.get(a.id, 0)
 
         assignments_data.append({
             "id": a.id,
@@ -288,6 +316,7 @@ def get_class_detail(
     # Rubrics
     rubrics = (
         db.query(Rubric)
+        .options(selectinload(Rubric.criteria), selectinload(Rubric.assignments).load_only(Assignment.id, Assignment.rubricId))
         .filter(Rubric.classId == class_id)
         .order_by(Rubric.createdAt.desc())
         .all()
