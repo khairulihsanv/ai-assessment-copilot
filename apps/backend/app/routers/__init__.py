@@ -1,3 +1,4 @@
+from app.routers.admin_ai import admin_ai_router
 from app.routers.ai import ai_router
 from app.routers.analytics import analytics_router
 from app.routers.assignments import assignments_router
@@ -12,6 +13,7 @@ from app.routers.rubrics import rubrics_router
 from app.routers.submissions import submissions_router
 
 __all__ = [
+    "admin_ai_router",
     "ai_router",
     "analytics_router",
     "assignments_router",

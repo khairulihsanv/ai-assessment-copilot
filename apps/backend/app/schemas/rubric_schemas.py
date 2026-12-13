@@ -11,6 +11,8 @@ class CriterionInput(BaseModel):
     expectedAnswer: str | None = None
     answerKey: str | None = None
     material: str | None = None
+    # Optional: question numbers this criterion covers, e.g. "1, 2a". Empty means no mapping.
+    questionRefs: str | None = Field(default=None, max_length=100)
 
 
 class CreateRubricSchema(BaseModel):

@@ -47,7 +47,16 @@ class Settings(BaseSettings):
     ]
 
     # File Storage
+    # local = files on this server's disk (default). s3 = an S3-compatible bucket (Cloudflare R2, AWS S3,
+    # MinIO...), so uploaded answers survive restarts and redeploys on hosts with a temporary disk.
+    STORAGE_BACKEND: Literal["local", "s3"] = "local"
     STORAGE_DIR: str = "./storage"
+    S3_BUCKET: str = ""
+    S3_ENDPOINT_URL: str = ""  # e.g. https://<account-id>.r2.cloudflarestorage.com ; empty for AWS S3
+    S3_REGION: str = "auto"  # "auto" for Cloudflare R2
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_KEY_PREFIX: str = ""
     # One uploaded document (PDF/DOCX). Lab reports with figures are often well over 10 MB.
     MAX_FILE_SIZE_MB: int = 25
     # Photographed or scanned answer sheets: pages per submission and size of one page image.
@@ -108,6 +117,15 @@ class Settings(BaseSettings):
     OCR_VISION_MIN_CONFIDENCE: float = 0.85
     # Pages are downscaled to this longest side before the vision model sees them (fewer tokens).
     OCR_VISION_MAX_SIDE: int = 1600
+    # Picture improvement steps, comma separated: orient, deskew, clahe, perspective. Empty = none (default).
+    # A step becomes a default only after scripts/eval_ocr.py shows it lowers the error rate on real photos.
+    OCR_PREPROCESS: str = ""
+    # Ask the student to retake a clearly unusable photo before any OCR or vision tokens are spent.
+    # The thresholds only catch pictures nobody could read; they are not tuned on real student photos.
+    OCR_QUALITY_CHECK: bool = True
+    OCR_MIN_SIDE_PX: int = 400
+    OCR_MIN_BRIGHTNESS: float = 40.0
+    OCR_MIN_SHARPNESS: float = 12.0
 
     # Retrieval & privasi
     EVIDENCE_TOP_K: int = 3

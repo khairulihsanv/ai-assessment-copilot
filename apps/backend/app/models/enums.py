@@ -4,6 +4,7 @@ import enum
 class Role(str, enum.Enum):
     DOSEN = "DOSEN"
     MAHASISWA = "MAHASISWA"
+    ADMIN = "ADMIN"
 
 
 class ClassRole(str, enum.Enum):

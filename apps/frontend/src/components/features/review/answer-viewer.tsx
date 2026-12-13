@@ -21,6 +21,30 @@ export interface SubmissionPageItem {
   extractedText?: string | null;
   confirmedText?: string | null;
   ocrStatus?: string | null;
+  /** "rapidocr", "pdf-text" or "vision:<model>"; null when unknown (older submissions). */
+  engine?: string | null;
+  /** 0-1 from RapidOCR. A vision model reports none, so 0 or null means "unknown", not "bad". */
+  ocrConfidence?: number | null;
+  editRatio?: number | null;
+  studentEdited?: boolean | null;
+  /** Why this page deserves a second look, computed by the backend. */
+  flags?: string[];
+}
+
+const FLAG_LABELS: Record<string, string> = {
+  low_confidence: "Keyakinan OCR rendah",
+  unreadable_marker: "Ada bagian tidak terbaca",
+  ocr_failed: "OCR gagal",
+  heavily_edited: "Banyak dikoreksi mahasiswa",
+  blank: "Halaman tampak kosong",
+};
+
+function engineLabel(engine?: string | null): string | null {
+  if (!engine) return null;
+  if (engine === "rapidocr") return "OCR lokal (RapidOCR)";
+  if (engine === "pdf-text") return "Teks dari PDF";
+  if (engine.startsWith("vision")) return "Model AI pembaca tulisan";
+  return engine;
 }
 
 interface MarkSegment {
@@ -123,10 +147,15 @@ export function AnswerViewer({
   const hasPages = pages.length > 0;
   const hasOcr = Boolean(rawOcrText);
   const page = pages[pageIndex];
+  const flaggedPages = pages.filter((p) => (p.flags?.length ?? 0) > 0).length;
 
   const tabs: { id: Tab; label: string; show: boolean }[] = [
     { id: "text", label: isEdited ? "Teks terkonfirmasi" : "Teks", show: true },
-    { id: "pages", label: "Halaman asli", show: hasPages },
+    {
+      id: "pages",
+      label: flaggedPages > 0 ? `Halaman asli (${flaggedPages} perlu dicek)` : "Halaman asli",
+      show: hasPages,
+    },
     { id: "ocr", label: "OCR mentah", show: hasOcr },
   ];
   const visibleTabs = tabs.filter((t) => t.show);
@@ -247,11 +276,75 @@ export function AnswerViewer({
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
             </div>
-            <img
-              src={`/api/submissions/${submissionId}/pages/${page.pageNumber}/image?versionId=${encodeURIComponent(versionId)}`}
-              alt={`Lembar jawaban halaman ${page.pageNumber}`}
-              className="w-full rounded-lg border border-border bg-muted object-contain"
-            />
+            <nav className="flex flex-wrap gap-1.5" aria-label="Pilih halaman">
+              {pages.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPageIndex(i)}
+                  aria-current={i === pageIndex ? "true" : undefined}
+                  className={cn(
+                    "tabular min-h-8 rounded-md border px-2.5 text-xs",
+                    i === pageIndex ? "border-primary font-semibold" : "border-border",
+                    (p.flags?.length ?? 0) > 0 && "border-warning-border bg-warning-bg text-warning-fg",
+                  )}
+                >
+                  {p.pageNumber}
+                  {(p.flags?.length ?? 0) > 0 ? " !" : ""}
+                </button>
+              ))}
+            </nav>
+            <div className="grid gap-3 md:grid-cols-2">
+              <img
+                src={`/api/submissions/${submissionId}/pages/${page.pageNumber}/image?versionId=${encodeURIComponent(versionId)}`}
+                alt={`Lembar jawaban halaman ${page.pageNumber}`}
+                className="w-full rounded-lg border border-border bg-muted object-contain"
+              />
+              <div
+                className={cn(
+                  "min-w-0 space-y-2 rounded-lg border p-3",
+                  (page.flags?.length ?? 0) > 0
+                    ? "border-warning-border bg-warning-bg/40"
+                    : "border-border",
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {engineLabel(page.engine) && (
+                    <span className="rounded-full bg-muted px-2 py-0.5">{engineLabel(page.engine)}</span>
+                  )}
+                  {page.engine === "rapidocr" && typeof page.ocrConfidence === "number" && (
+                    <span className="tabular rounded-full bg-muted px-2 py-0.5">
+                      Keyakinan {Math.round(page.ocrConfidence * 100)}%
+                    </span>
+                  )}
+                  {page.studentEdited === true && (
+                    <span className="tabular rounded-full bg-muted px-2 py-0.5">
+                      Dikoreksi mahasiswa
+                      {typeof page.editRatio === "number"
+                        ? ` (${Math.round(page.editRatio * 100)}% berubah)`
+                        : ""}
+                    </span>
+                  )}
+                  {page.studentEdited === false && (
+                    <span className="rounded-full bg-muted px-2 py-0.5">Tidak dikoreksi</span>
+                  )}
+                  {!page.engine && (
+                    <span className="rounded-full bg-muted px-2 py-0.5">
+                      Asal pembacaan tidak tercatat
+                    </span>
+                  )}
+                </div>
+                {(page.flags?.length ?? 0) > 0 && (
+                  <p className="text-xs font-medium text-warning-fg">
+                    Perlu dicek terhadap gambar:{" "}
+                    {page.flags?.map((f) => FLAG_LABELS[f] ?? f).join(", ")}.
+                  </p>
+                )}
+                <pre className="max-h-[60vh] overflow-y-auto font-sans text-[13px] leading-6 break-words whitespace-pre-wrap">
+                  {page.confirmedText || page.extractedText || "(tidak ada teks)"}
+                </pre>
+              </div>
+            </div>
             {page.ocrStatus === "ERROR" && (
               <p className="text-xs text-danger-fg">OCR gagal membaca halaman ini.</p>
             )}

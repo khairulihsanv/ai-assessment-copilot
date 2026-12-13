@@ -24,7 +24,7 @@ from typing import Any
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
-from app.services import vision_ocr
+from app.services import ocr_preprocess, vision_ocr
 from app.services.ocr_service import ocr_service
 
 logger = logging.getLogger(__name__)
@@ -73,8 +73,53 @@ async def _vision_result(image_bytes: bytes, fallback: dict[str, Any] | None) ->
     }
 
 
+def _rejected(message: str, issues: list[str], width: int = 0, height: int = 0) -> dict[str, Any]:
+    return {"status": "FAILED", "text": "", "lines": [], "confidence": 0.0, "width": width, "height": height,
+            "error": message, "engine": None, "tokens": 0, "qualityIssues": issues, "retake": True}
+
+
+async def _prepare(image_bytes: bytes) -> tuple[bytes, list[str], dict[str, Any] | None]:
+    """Quality gate, then the preprocessing steps switched on in OCR_PREPROCESS.
+
+    Returns (bytes to read, steps applied, a rejection result or None). The gate runs before any OCR or
+    vision call, so a photo that cannot be read costs no tokens.
+    """
+    if settings.OCR_QUALITY_CHECK:
+        try:
+            img = await run_in_threadpool(ocr_service.validate_and_load_image, image_bytes)
+        except Exception:
+            return image_bytes, [], None  # format/size problems are reported by the engine path as before
+        report = await run_in_threadpool(ocr_preprocess.assess_quality, img)
+        if not report.ok:
+            return image_bytes, [], _rejected(report.message, report.issues, img.width, img.height)
+    steps = [s for s in ocr_preprocess.enabled_steps() if s != "orient"]
+    if not steps:
+        return image_bytes, [], None
+    prepared, applied = await run_in_threadpool(ocr_preprocess.preprocess_image, image_bytes, tuple(steps))
+    return prepared, applied, None
+
+
+async def _rapidocr_confidence(image_bytes: bytes) -> float:
+    r = await run_in_threadpool(ocr_service.ocr_image_bytes, image_bytes, "rot.jpg")
+    return float(r.get("confidence") or 0.0) if r.get("status") == "SUCCESS" else 0.0
+
+
 async def read_image(image_bytes: bytes, filename: str = "page.jpg") -> dict[str, Any]:
-    """OCR one page image. Same shape as ``OCRService.ocr_image_bytes`` plus ``engine``/``tokens``."""
+    """OCR one page image. Same shape as ``OCRService.ocr_image_bytes`` plus ``engine``/``tokens``.
+
+    A photo that fails the quality gate comes back FAILED with ``retake=True`` and a specific message.
+    ``preprocess`` lists the optional steps that were applied (empty by default).
+    """
+    image_bytes, applied, rejection = await _prepare(image_bytes)
+    if rejection is not None:
+        return rejection
+    result = await _read_prepared(image_bytes, filename)
+    if applied:
+        result["preprocess"] = applied
+    return result
+
+
+async def _read_prepared(image_bytes: bytes, filename: str) -> dict[str, Any]:
     if settings.OCR_ENGINE == "vision" and vision_ocr.is_configured():
         # Still validate format and size locally before spending tokens.
         try:
@@ -91,6 +136,14 @@ async def read_image(image_bytes: bytes, filename: str = "page.jpg") -> dict[str
     result = await run_in_threadpool(ocr_service.ocr_image_bytes, image_bytes, filename)
     result["engine"] = ENGINE_RAPIDOCR
     result["tokens"] = 0
+    if "orient" in ocr_preprocess.enabled_steps() and result.get("width"):
+        current = float(result.get("confidence") or 0.0) if result.get("status") == "SUCCESS" else 0.0
+        if current < settings.OCR_VISION_MIN_CONFIDENCE:
+            rotated, degrees = await ocr_preprocess.best_orientation(image_bytes, current, _rapidocr_confidence)
+            if degrees:
+                result = await run_in_threadpool(ocr_service.ocr_image_bytes, rotated, filename)
+                result.update({"engine": ENGINE_RAPIDOCR, "tokens": 0, "rotatedDegrees": degrees})
+                image_bytes = rotated
     if settings.OCR_ENGINE == "auto" and _needs_vision(result):
         vision = await _vision_result(image_bytes, result)
         if vision is not None:

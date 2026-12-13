@@ -1,0 +1,229 @@
+# Progres Eksekusi
+
+## Sesi 1 — Audit awal & arsitektur — SELESAI (2026-12-04)
+
+Branch kerja: `claude/beautiful-thompson-zphnym` (prompt menyebut `audit/sesi-1`; sesi cloud ini hanya boleh mendorong ke branch `claude/…`, jadi nama itu dipakai). Tidak ada kode aplikasi yang diubah.
+
+### File yang ditulis (semuanya di `docs/`)
+
+- `docs/audit/INITIAL_AUDIT.md`
+- `docs/architecture/SYSTEM_ARCHITECTURE.md`
+- `docs/audit/USER_FLOW_AUDIT.md`
+- `docs/audit/EXECUTION_PROGRESS.md` (berkas ini)
+- `docs/audit/KONTEKS_BERSAMA.md` (salinan blok Konteks Bersama dari dokumen Word, supaya sesi berikutnya bisa membacanya; `AGENTS.md` sengaja tidak diubah karena aturan sesi 1 hanya mengizinkan `docs/`)
+
+### Perintah yang dijalankan dan hasilnya
+
+| Perintah | Hasil |
+|---|---|
+| `git ls-files`, `du`, regex atas `git log --all -p` | 385 file, 5,7 MB; 1 kredensial database di history dan HEAD (SEC-01); tidak ada `.env` ter-track |
+| `gh api repos/khairulihsanv/ai-assessment-copilot` | `private: false` (repo publik) |
+| `python -m pytest -q` (Postgres 16 + pgvector lokal) | 121 passed |
+| `python -m mypy app --config-file mypy.ini` | no issues in 42 files |
+| `pip-audit -r requirements.txt` | no known vulnerabilities |
+| `npm ci` | gagal (unduhan binary `onnxruntime-node` diblokir proxy) |
+| `npm ci --ignore-scripts` | sukses |
+| `npx prisma generate`, build contracts, `typecheck` | sukses |
+| `npx vitest run` | 61 passed (9 berkas; 18 tes menguji backend TS lama) |
+| `npm run build -w apps/frontend` | sukses |
+| `npx biome check apps/frontend` | 8 error (format), 34 peringatan |
+| `npm audit --omit=dev` | 19 kerentanan: 2 critical, 11 high, 6 moderate |
+| `curl` ke situs Vercel | 403 dari proxy sandbox: BLOCKED |
+| `docker …` | Docker tidak ada: BLOCKED |
+
+### Temuan yang belum selesai (ringkas; detail di INITIAL_AUDIT.md)
+
+- **SEC-01 CRITICAL** kredensial Neon di repo publik: menunggu tindakan pemilik.
+- SEC-02 CRITICAL Next.js 16.3.5 rentan; SEC-03 HIGH `dompurify`/`zod`/`shadcn`; SEC-04 HIGH tanpa batas laju selain login; SEC-05..08 MEDIUM; SEC-09..16 LOW.
+- DEP-01 `@huggingface/transformers` menggagalkan `npm ci`; DEAD-01 backend TS lama masih diuji vitest; CI-01 CI tidak mencakup lint/audit/gitleaks/Docker; ARCH-01..03; DOC-01 ADMIN hanya ada di tipe TypeScript.
+
+### BLOCKED / NOT TESTED
+
+- BLOCKED: akses situs Vercel dan Render/Tailscale; Docker; model AI sungguhan; dataset OCR (`data-uji/ocr/`).
+- NOT TESTED: seluruh UI di browser, Playwright, tes integrasi, load/performa runtime, Lighthouse.
+
+### Langkah pertama sesi berikutnya (Sesi 2: CI/CD & deployment)
+
+1. **Pemilik**: reset kata sandi database Neon dan aktifkan secret scanning (lihat bagian "PERLU TINDAKAN SEGERA" di INITIAL_AUDIT.md). Sebaiknya sebelum Sesi 2 dimulai.
+2. **Pemilik**: tempel isi `docs/audit/KONTEKS_BERSAMA.md` ke `AGENTS.md` di bawah blok Next.js (aturan di Word: satu kali saja).
+3. Sesi 2 perlu: perbaiki `ci.yml` (job frontend/backend/docker/security, trigger semua PR, `concurrency`, cache, `paths` filter); perluas upload langsung (sudah ada untuk `POST …/submissions`; belum untuk `ocr-scan` dan dokumen acuan; tiket sekarang 600 detik, rencana 300 detik); panduan deploy Vercel/Render/Tailscale dengan langkah manual ditandai BLOCKED. Pertimbangkan menaikkan Next.js (SEC-02) di sini karena CI baru akan mengujinya.
+4. Catatan lingkungan untuk sesi lain di sandbox cloud: `npm ci` perlu `--ignore-scripts` (DEP-01); untuk tes backend dipasang `postgresql-16-pgvector` lewat apt dan database `ai_assessment_test`.
+
+---
+
+# Sesi 2: CI/CD dan deployment terpisah FE/BE
+
+Status: **selesai; CI hijau di PR #10 (semua job + `CI lulus`).** Tidak ada deploy yang dijalankan.
+
+## Yang dikerjakan
+
+1. **CI** (`.github/workflows/ci.yml`, ditulis ulang): job `changes`, `frontend`, `backend` (service pgvector), `docker` (build saja), `security` (gitleaks, `npm audit`, `pip-audit`), dan agregat `ci-ok` ("CI lulus") sebagai satu required check. Trigger: semua PR, push ke master/main, manual. Cache npm/pip/layer Docker, `concurrency` membatalkan run lama pada PR, perubahan docs saja melewati job berat.
+2. **Unggah langsung ke backend**: tiket 300 detik (dulu 600), ditandatangani `INTERNAL_API_SECRET`, terikat user + `purpose` + path. Berlaku untuk PDF/DOCX jawaban, halaman scan, dan dokumen acuan dosen. Fallback lewat BFF bila `BACKEND_PUBLIC_URL` kosong. Tiket hanya berlaku di endpoint unggah untuk purpose dan path-nya; endpoint lain menolaknya.
+3. **Kesiapan produksi**: `/health`, `/ready` (database, migrasi terbaru, status AI informatif tanpa bocor detail internal), graceful shutdown menandai job AI yang berjalan sebagai gagal (`SERVER_SHUTDOWN`, dilaporkan sekali ke dosen), log JSON tanpa isi jawaban + `x-request-id`, CORS dari env dengan method/header terbatas, timeout uvicorn, adaptor penyimpanan S3/R2 lewat `STORAGE_BACKEND=s3` (default disk lokal).
+4. **Dependensi (SEC-02/03/DEP-01)**: Next.js 16.4.6, zod 4.6.7, dependensi tak terpakai dibuang (`@huggingface/transformers` dan lain-lain), `shadcn` pindah ke dev, `overrides` `source-map-js`. `npm ci` biasa kini berhasil.
+5. **Konfigurasi**: `render.yaml` (`autoDeploy: false`, variabel storage/log), tiga `.env.example`.
+6. **CD opsional** (`.github/workflows/deploy-backend.yml`): deploy hook Render setelah CI hijau di master + smoke test `/health` dan `/ready`; tanpa secret dilewati dengan pesan.
+7. **Dokumen**: `docs/devops/CICD.md`, `DEPLOYMENT.md`, `ROLLBACK.md`.
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q` (Postgres 16 + pgvector lokal) | **152 passed** (sebelumnya 121) |
+| `python -m mypy app --config-file mypy.ini` | no issues in 45 source files |
+| `pip-audit -r requirements.txt` | no known vulnerabilities |
+| `npx vitest run` | 66 passed (10 berkas) |
+| `npm run typecheck -w packages/contracts -w apps/frontend` | sukses |
+| `npx biome lint apps/frontend tests` | exit 0 (peringatan saja) |
+| `npm run build -w apps/frontend` | sukses |
+| `npm audit --omit=dev --audit-level=high` | 0 kerentanan (sebelumnya 19: 2 critical, 11 high) |
+| Validasi YAML kedua workflow | valid |
+
+Tes unggah yang lulus: token kedaluwarsa, token user lain, token assignment/path lain, purpose salah atau tidak ada, berkas melebihi `MAX_FILE_SIZE_MB`, dokumen acuan, halaman scan, shutdown menandai job gagal, `/ready` 503 saat DB/migrasi tidak siap.
+
+## Status per item
+
+| Item | Status |
+|---|---|
+| Tes backend/frontend, mypy, typecheck, lint, build, audit dependensi | PASS (lokal) |
+| Tes unggah langsung (tiket) | PASS (lokal) |
+| Run GitHub Actions hijau di PR #10 | PASS (run pertama merah di gitleaks karena 2 string rekaan di tes; diperbaiki, run berikutnya hijau) |
+| Job `docker` (build image) | PASS di CI |
+| gitleaks seluruh history | PASS di CI (dengan allowlist SEC-01 dan 2 false positive tes) |
+| Adaptor R2/S3 terhadap R2 sungguhan | NOT TESTED (diuji dengan klien palsu) |
+| Deploy Render, Vercel, Tailscale, deploy hook, smoke test, rollback | BLOCKED (butuh akun pemilik) |
+| Batas laju selain login (SEC-04), temuan SEC-05..16 | belum dikerjakan |
+
+## Catatan jujur / risiko
+
+- **SEC-01 belum selesai.** `.gitleaks.toml` mengecualikan `scratch/test-speed.js` dan `lib/db/prisma.ts` supaya CI tidak merah. Itu bukan perbaikan. Pemilik harus mereset kata sandi Neon; setelah itu hapus pengecualian (Sesi 5).
+- Preview Vercel memakai backend produksi yang sama (tanpa staging backend berbayar).
+- Crash keras (OOM, `kill -9`) tidak meninggalkan catatan job AI yang terputus; hanya shutdown terkendali yang dicatat.
+- Disk gratis Render hilang saat restart; gunakan R2 atau disk berbayar (lihat `DEPLOYMENT.md`).
+- Unggah dokumen acuan: endpoint dan route BFF sudah ada, tetapi belum ada tombol UI yang memanggilnya. Batas ukurannya masih 10 MB tetap (bukan `MAX_FILE_SIZE_MB`).
+- Format Biome (`biome check`) belum dipasang di CI karena 8 berkas lama belum diformat (LINT-01, Sesi 5).
+
+## Langkah pertama Sesi 3
+
+1. **Pemilik**: reset kata sandi Neon; isi secret GitHub `RENDER_DEPLOY_HOOK_URL` dan `BACKEND_PUBLIC_URL` bila mau CD; set required check `CI lulus`.
+2. Merge PR #10 setelah ditinjau.
+3. Lanjut ke isi Sesi 3 sesuai dokumen Word.
+
+---
+
+# Sesi 3: Arsitektur AI per use case dan halaman admin pengaturan LLM
+
+Status: **selesai; CI hijau di PR #10 untuk commit `fc6bbde` (semua job + `CI lulus`).** Dikerjakan di branch yang sama dengan Sesi 2 (`claude/beautiful-thompson-zphnym`), karena hanya branch itu yang boleh di-push; PR #10 kini memuat Sesi 2 dan 3.
+
+## Yang dikerjakan
+
+1. **Lapisan abstraksi**: use case `GRADING`, `OCR_VISION`, `EMBEDDING` (`services/ai/config.py`), adapter `ollama`/`groq`/`gemini` (`services/ai/providers/`), tipe bersama (`ai/common.py`). Logika provider dipindah dari `llm_client.py` dan `vision_ocr.py`; keduanya kini tipis dan tetap mengekspor nama lama.
+2. **Penyimpanan**: migrasi `f6a7b8c9d0e1` (non-destruktif): `ai_settings`, `ai_settings_audit`, `ai_usage`, nilai `ADMIN` pada enum `Role`. Env jadi bawaan, database menimpa; kunci API tidak disimpan; cache 15 detik + dibuang saat simpan; audit siapa/kapan/lama→baru.
+3. **Role ADMIN**: `/admin/ai/*` di backend (role dari DB), BFF `/api/admin/ai/[...path]` (daftar jalur diizinkan), halaman `/admin/ai`, navigasi admin, `python -m app.cli create-admin` (register publik menolak ADMIN).
+4. **Halaman**: pengaturan per use case, peringatan provider eksternal (teks berbeda untuk OCR foto), tes koneksi (latensi/error), pemakaian 30 hari + perkiraan biaya dari tarif isian admin, riwayat perubahan.
+5. **Aturan**: tidak ada fallback otomatis ke provider luar; model cadangan hanya provider sama dan hanya bila diaktifkan; draf gagal tanpa skor pengganti; `PROMPT_VERSION` + model tercatat di `evaluatorConfig`; `apply_guards` tetap dipakai.
+6. **Evaluasi akurasi**: `services/ai/accuracy.py` (MAE, korelasi, % selisih ≤ 10) dan `scripts/eval_ai_accuracy.py`.
+7. **Dokumen**: `docs/ai/AI_ARCHITECTURE.md`, `AI_MODEL_MAPPING.md`, `AI_COST_OPTIMIZATION.md`, `AI_SECURITY.md`; bagian "Membuat admin pertama" di `docs/devops/DEPLOYMENT.md`.
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q` (Postgres 16 + pgvector lokal) | **204 passed** (sebelumnya 152; 152 tes lama lulus tanpa diubah) |
+| `python -m mypy app --config-file mypy.ini` | no issues in 57 source files |
+| `npx vitest run` | semua lulus, termasuk `tests/admin-ai-route.test.ts` (11 tes) |
+| `npm run typecheck -w packages/contracts -w apps/frontend` | sukses |
+| `npx biome lint apps/frontend tests` | exit 0, 53 peringatan (jumlah sama seperti sebelum sesi ini) |
+| `alembic upgrade head` pada DB dev kosong | sukses sampai `f6a7b8c9d0e1` |
+| Backend (uvicorn) + frontend (`next dev`) lokal + Playwright | login admin → `/admin/ai`; ubah model, simpan ("Tersimpan. Berlaku tanpa restart."), tes koneksi menampilkan error Ollama yang jelas, riwayat perubahan tampil, tanpa overflow horizontal di 390 px |
+| `python scripts/eval_ai_accuracy.py` | `BLOCKED: folder data tidak ada: ../../data-uji` (exit 3) |
+| `curl` ke dokumentasi Groq, Google, Ollama | kode 000: diblokir proxy sandbox |
+
+## Status per item
+
+| Item | Status |
+|---|---|
+| Adapter, pengaturan, cache, audit, izin admin, pemakaian, tes koneksi (tes otomatis) | PASS |
+| Halaman admin di dev lokal | PASS (Playwright, tanpa model AI sungguhan) |
+| Tes koneksi ke model sungguhan (Ollama/Groq/Gemini) | NOT TESTED (tidak ada model/kunci di sandbox; hanya transport palsu dan galat koneksi nyata) |
+| Akurasi draf AI (MAE, korelasi, ≤ 10 poin) | **BLOCKED**: `data-uji/` tidak ada di repo dan tidak ada model tersedia. Tidak ada angka akurasi yang dilaporkan; hasil mock tidak dipakai |
+| Pemetaan model terhadap dokumentasi resmi hari ini | NOT TESTED (situs penyedia tidak terjangkau) |
+| Penghematan token dalam persen | NOT TESTED (angka di `AI_COST_OPTIMIZATION.md` adalah konstanta kode) |
+| Admin pertama di Render | BLOCKED (butuh akses shell akun pemilik) |
+| Lighthouse/E2E halaman admin | NOT TESTED |
+
+## Catatan / risiko
+
+- Format kasus uji untuk skrip akurasi didefinisikan di docstring skrip karena `data-uji/` tidak ada. Sesuaikan bila data pemilik berformat lain.
+- Cache pengaturan 15 detik per proses (satu worker saat ini).
+- Perkiraan biaya memakai satu tarif per use case, bukan per model.
+- Penyamaran identitas berbasis pola; foto scan tidak bisa disamarkan (jelas di UI admin dan `AI_SECURITY.md`).
+- Halaman admin belum mengikuti design system baru (Sesi 6).
+
+## Langkah pertama Sesi 4
+
+1. **Pemilik**: merge PR #10 setelah CI hijau; jalankan migrasi (`alembic upgrade head`) pada database produksi; buat admin pertama dengan CLI; letakkan `data-uji/` (atau tunjukkan lokasinya) bila ingin angka akurasi.
+2. Bila Ollama/Groq tersedia: jalankan `python scripts/eval_ai_accuracy.py --data-dir <folder>` untuk tiap model dan catat hasilnya.
+3. Lanjut ke isi Sesi 4 sesuai dokumen Word.
+
+---
+
+# Sesi 4: Pipeline OCR (preprocessing, struktur soal, fakta per halaman, evaluasi)
+
+Status: **kode dan tes selesai; evaluasi akurasi BLOCKED (tidak ada dataset tulisan tangan).** Dikerjakan di branch yang sama (`claude/beautiful-thompson-zphnym`), jadi PR #10 kini memuat Sesi 2, 3, dan 4. CI hijau untuk commit `e3f881c` (lihat tabel).
+
+## Yang dikerjakan
+
+1. **Preprocessing** (`services/ocr_preprocess.py`): `deskew`, `clahe`, `perspective`, `orient` (coba 180/90/270 bila keyakinan rendah), dipilih lewat `OCR_PREPROCESS`. **Semua mati bawaan**: pengaruhnya pada CER/WER belum terukur, jadi tidak ada yang boleh jadi bawaan. EXIF sudah ada sebelumnya.
+2. **Cek kualitas sebelum OCR** (`OCR_QUALITY_CHECK`, bawaan aktif): terlalu kecil/gelap/buram → halaman `FAILED` + `retake`, pesan khusus, 0 token, gambar tidak disimpan. Ambang konservatif, **belum divalidasi pada foto sungguhan**.
+3. **Struktur soal** (`services/question_segmenter.py`): pembagian per nomor dengan urutan terjaga, ditampilkan ke mahasiswa di layar verifikasi (`question-split-summary.tsx`, `POST /ocr/segment`). Halaman kosong, nomor ganda/hilang, jawaban kosong, teks sebelum nomor pertama dilaporkan, tidak dibuang diam-diam. Pemetaan soal → kriteria hanya dari isian opsional dosen (`questionRefs` di editor rubrik); tidak ada tebakan.
+4. **Fakta per halaman** (migrasi `a7b8c9d0e1f2`, hanya kolom nullable): `engine`, `ocrConfidence`, `ocrTokens`, `editRatio`, `studentEdited`. Dibawa browser dari pratinjau ke kumpul, jadi ditandatangani HMAC server (`ocr_review.sign_meta/verify_meta`); tanda tangan salah/hilang → `NULL`, bukan nilai yang dikirim klien.
+5. **Halaman dosen** (`answer-viewer.tsx`): gambar asli di samping teks, lencana engine/keyakinan/dikoreksi, halaman bermasalah disorot, tab menyebut jumlah halaman "perlu dicek".
+6. **Draf AI** (`ocr_review.apply_to_draft`): halaman tidak andal (keyakinan RapidOCR < 0,85, `[tidak terbaca]`, OCR gagal) → kriteria terkait (menurut `questionRefs`) diberi `needsReview` + catatan; tanpa `questionRefs` semua kriteria ditandai dengan alasan tertulis. Skor model tidak diubah dan tidak diganti angka karangan.
+7. **Evaluasi**: `scripts/eval_ocr.py` (rapidocr / vision groq / vision ollama, dengan dan tanpa preprocessing; CER, WER, akurasi pemisahan soal, detik & token per halaman, kalibrasi keyakinan). Dataset kosong → `STATUS: BLOCKED`, exit 3. `data-uji/ocr/README.md` memuat format; foto dan transkrip asli di `.gitignore`.
+8. **Dokumen**: `docs/ai/OCR_ARCHITECTURE.md`, `docs/ai/OCR_EVALUATION.md`.
+
+Perbaikan yang ditemukan tes sendiri: estimasi kemiringan memakai konvensi sudut OpenCV lama (di OpenCV 5 mengembalikan 90° untuk teks lurus) → dilipat dengan modulo; akurasi pemisahan soal memakai pencocokan serakah → diganti subsequence terpanjang; "2a." tidak dikenal sebagai sub-soal; induk "Soal 1" kosong dilaporkan sebagai jawaban kosong padahal hanya berisi a./b.
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `python -m pytest -q` (Postgres 16 + pgvector lokal) | **245 passed** (204 sebelumnya; tes lama tidak diubah, 41 baru: `test_ocr_session4.py` + 6 di `test_scan_and_ocr.py`) |
+| `python -m mypy app --config-file mypy.ini` | no issues in 61 source files |
+| `pip-audit -r requirements.txt` | no known vulnerabilities |
+| `npx vitest run` | 77 passed |
+| `tsc --noEmit` (frontend) | bersih |
+| `npx biome lint apps/frontend tests` | 0 error (peringatan lama `noExplicitAny` tidak diubah oleh sesi ini) |
+| `npm run build:frontend` | sukses |
+| `alembic upgrade head` → `downgrade -1` → `upgrade head` pada DB kosong | sukses, head `a7b8c9d0e1f2` |
+| `python scripts/eval_ocr.py` (folder kosong) | `STATUS: BLOCKED` (exit 3) |
+| `python scripts/eval_ocr.py --data <1 halaman sintetis di luar repo>` | berjalan; vision dilaporkan `SKIPPED` dengan alasan (kunci/Ollama tidak ada). Hanya uji kode, angkanya tidak dipakai |
+| CI (PR #10, commit `e3f881c`) | semua job hijau: deteksi perubahan, frontend, backend, Docker backend/frontend, keamanan, `CI lulus` |
+
+## Status per item
+
+| Item | Status |
+|---|---|
+| Preprocessing, cek kualitas, pemisahan soal, tanda tangan fakta halaman, penandaan draf, metrik (tes unit, gambar sintetis berlabel) | PASS |
+| API pratinjau/kumpul/rubrik end-to-end (tes) | PASS |
+| UI editor rubrik, panel scan, tampilan dosen | PASS build/typecheck/lint; **NOT TESTED** di browser (tidak dijalankan Playwright pada sesi ini) |
+| Efek tiap langkah preprocessing pada CER/WER | **BLOCKED** (tidak ada dataset) |
+| Akurasi OCR RapidOCR / vision pada tulisan tangan | **BLOCKED** (tidak ada dataset, tidak ada model) |
+| Ketepatan ambang cek kualitas | NOT TESTED (belum ada foto nyata) |
+| Kalibrasi keyakinan, biaya token per halaman | BLOCKED |
+| Rekomendasi `OCR_ENGINE` berdasarkan angka | BLOCKED; bawaan `auto` dipertahankan atas alasan desain (lihat `OCR_EVALUATION.md`) |
+
+## Catatan / risiko
+
+- Pemisah soal heuristik: daftar bernomor berurutan di dalam satu jawaban bisa terbaca sebagai soal baru. Mahasiswa melihat hasilnya dan masalahnya sebelum mengumpulkan; dosen tidak bergantung padanya kecuali mengisi `questionRefs`.
+- Tanpa `questionRefs`, satu halaman buruk menandai semua kriteria "perlu dicek". Itu disengaja (tidak diketahui mana yang terdampak), tetapi bisa terasa berlebihan.
+- `orient` memakai sampai 3 pembacaan RapidOCR tambahan per halaman bermasalah; mati bawaan.
+- Pengumpulan lama punya kolom OCR `NULL`; UI menulis "asal pembacaan tidak tercatat".
+- Jalur PDF berteks + halaman gambar menyimpan engine/keyakinan dari server langsung, tanpa tanda tangan (tidak melewati browser).
+
+## Langkah pertama Sesi 5
+
+1. **Pemilik**: merge PR #10; jalankan `alembic upgrade head` di produksi (dua migrasi baru sejak Sesi 2: `f6a7b8c9d0e1`, `a7b8c9d0e1f2`, keduanya non-destruktif); buat admin pertama dengan CLI; reset kata sandi Neon (SEC-01).
+2. **Pemilik** (bila ingin angka akurasi): siapkan `data-uji/ocr/` sesuai README-nya dan jalankan `scripts/eval_ocr.py` serta `scripts/eval_ai_accuracy.py` di mesin yang punya Ollama/Groq; salin hasil ke `OCR_EVALUATION.md`.
+3. Lanjut ke isi Sesi 5 sesuai dokumen Word.

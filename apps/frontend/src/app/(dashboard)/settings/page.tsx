@@ -34,7 +34,7 @@ export default async function SettingsPage() {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">{session.user.name}</h2>
           <p className="mt-1 break-all text-sm text-muted-foreground">{session.user.email}</p>
-          <p className="mt-2 text-xs font-medium text-primary">{isDosen ? "Dosen" : "Mahasiswa"}</p>
+          <p className="mt-2 text-xs font-medium text-primary">{session.user.role === "ADMIN" ? "Admin" : isDosen ? "Dosen" : "Mahasiswa"}</p>
         </div>
       </section>
       <AppearancePreferences />

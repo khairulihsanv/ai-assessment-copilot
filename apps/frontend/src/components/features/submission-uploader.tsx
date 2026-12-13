@@ -8,28 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { useUploadProgress } from "@/hooks/useUploadProgress";
+import { getUploadTicket } from "@/lib/upload-ticket";
 import { fileSizeToString, MAX_FILE_SIZE, MAX_FILE_SIZE_MB } from "@/shared/utils";
-import { getErrorMessage } from "@/shared/utils/api-error";
 import { ScanSubmissionPanel } from "./scan-submission-panel";
-
-/** Where to upload a file directly, or null to go through the /api route (local setups). */
-async function getUploadTicket(
-  classId: string,
-  assignmentId: string,
-): Promise<{ url: string; token: string } | null> {
-  const res = await fetch("/api/upload-ticket", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ classId, assignmentId }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(getErrorMessage(data, "Gagal menyiapkan unggahan"));
-  }
-  return typeof data.url === "string" && typeof data.token === "string"
-    ? { url: data.url, token: data.token }
-    : null;
-}
 
 interface SubmissionUploaderProps {
   classId: string;

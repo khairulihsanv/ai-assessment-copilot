@@ -10,6 +10,9 @@ from app.models.enums import (
     SubmissionType,
 )
 from app.models.models import (
+    AISetting,
+    AISettingAudit,
+    AIUsage,
     Assignment,
     ChunkEmbedding,
     Class,
@@ -33,6 +36,9 @@ from app.models.models import (
 )
 
 __all__ = [
+    "AISetting",
+    "AISettingAudit",
+    "AIUsage",
     "Assignment",
     "AssignmentStatus",
     "ChunkEmbedding",

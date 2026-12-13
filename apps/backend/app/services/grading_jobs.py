@@ -23,6 +23,10 @@ from app.services.llm_client import llm_progress
 logger = logging.getLogger(__name__)
 
 CANCELLED_MESSAGE = "Dibatalkan oleh dosen. Draf AI tidak disimpan."
+SHUTDOWN_MESSAGE = (
+    "Server dimulai ulang saat draf AI sedang disusun, sehingga draf ini tidak selesai dan tidak "
+    "disimpan. Jalankan draf AI sekali lagi."
+)
 QUEUED_MESSAGE = "Menunggu giliran, model sedang mengerjakan jawaban lain…"
 WRITING_MESSAGE = "Model menulis draf penilaian…"
 TOTAL_STEPS = 4
@@ -36,6 +40,10 @@ FINISHED_JOB_TTL_SECONDS = 3600.0
 class GradingJob:
     submission_id: str
     expected_tokens: int = 0
+    # The lecturer who started it; used to tell them about a draft the server had to stop.
+    owner_id: str | None = None
+    # Set when the server is shutting down: the job ends as "failed", not as a lecturer's cancel.
+    interrupted: bool = False
     state: str = "queued"  # queued | running | done | failed | cancelled
     step: int = 1
     message: str = QUEUED_MESSAGE
@@ -110,7 +118,11 @@ async def _run(job: GradingJob, work: Callable[[GradingJob], Awaitable[dict[str,
             job.result = await work(job)
         job.state = "done"
     except asyncio.CancelledError:
-        job.state = "cancelled"
+        if job.interrupted:
+            job.state = "failed"
+            job.error = SHUTDOWN_MESSAGE
+        else:
+            job.state = "cancelled"
     except EvaluationFailedError as exc:
         job.state = "failed"
         job.error = str(exc)
@@ -126,13 +138,14 @@ def start(
     submission_id: str,
     work: Callable[[GradingJob], Awaitable[dict[str, Any]]],
     expected_tokens: int = 0,
+    owner_id: str | None = None,
 ) -> GradingJob:
     """Return the submission's running job, or start a new one."""
     _evict_finished()
     existing = _jobs.get(submission_id)
     if existing is not None and existing.is_running:
         return existing
-    job = GradingJob(submission_id=submission_id, expected_tokens=expected_tokens)
+    job = GradingJob(submission_id=submission_id, expected_tokens=expected_tokens, owner_id=owner_id)
     # Runs in its own task, so it does not stop when the request that started it ends.
     job.task = asyncio.create_task(_run(job, work))
     _jobs[submission_id] = job
@@ -153,3 +166,28 @@ def cancel(submission_id: str) -> bool:
         return False
     job.task.cancel()
     return True
+
+
+async def interrupt_all(wait_seconds: float = 5.0) -> list[GradingJob]:
+    """Stop every running draft because the server is shutting down.
+
+    Each job ends as ``failed`` with ``SHUTDOWN_MESSAGE``, so a lecturer who is watching the draft
+    sees why it stopped, and ``job_recovery`` can tell one who comes back after the restart.
+    Nothing is saved for an interrupted draft (there is no partial score, NFR-04).
+    """
+    running = [job for job in _jobs.values() if job.is_running and job.task is not None]
+    for job in running:
+        job.interrupted = True
+        job.error = SHUTDOWN_MESSAGE
+        assert job.task is not None
+        job.task.cancel()
+    tasks = [job.task for job in running if job.task is not None]
+    if tasks:
+        await asyncio.wait(tasks, timeout=wait_seconds)
+    for job in running:
+        # A job that ignored the cancel in time still has to read as failed, not as running.
+        if job.is_running:
+            job.state = "failed"
+            job.error = SHUTDOWN_MESSAGE
+            job.finished_at = time.monotonic()
+    return running

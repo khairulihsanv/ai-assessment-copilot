@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
-from app.config import settings
 from app.models.models import User
 from app.security.dependencies import get_current_user
 from app.services.extractor_service import extract_text_from_buffer
-from app.services.llm_client import active_model_name, check_health
+from app.services.ai.config import UseCase, key_installed, resolve
+from app.services.llm_client import check_health
 
 ai_router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -59,10 +59,10 @@ async def ai_status_endpoint(current_user: User = Depends(get_current_user)):
 
 @ai_router.post("/test")
 def ai_test_endpoint(current_user: User = Depends(get_current_user)):
+    cfg = resolve(UseCase.GRADING)
     return {
         "status": "ok",
-        "provider": settings.LLM_PROVIDER,
-        "groq_configured": bool(settings.GROQ_API_KEY),
-        "ollama_url": settings.OLLAMA_BASE_URL,
-        "default_model": active_model_name(),
+        "provider": cfg.provider,
+        "groq_configured": key_installed("groq"),
+        "default_model": cfg.model,
     }

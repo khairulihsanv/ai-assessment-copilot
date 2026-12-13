@@ -74,6 +74,14 @@ def create_blank_docx_bytes() -> bytes:
     return buf.getvalue()
 
 
+def upload_ticket(user_id: str, path: str, purpose: str, minutes: float = 5) -> str:
+    """The same claims the frontend signs in signUploadTicket (apps/frontend/src/server/auth/internal.ts)."""
+    return create_access_token(
+        {"sub": user_id, "role": "MAHASISWA", "scope": "upload", "purpose": purpose, "path": path},
+        expires_delta=timedelta(minutes=minutes),
+    )
+
+
 @pytest.fixture
 def client():
     return TestClient(app)
@@ -432,7 +440,7 @@ def test_file_download_with_non_latin1_name(client, setup_upload_env):
 def test_upload_ticket_opens_only_its_own_path(client, setup_upload_env):
     env = setup_upload_env
     path = f"/classes/{env['class'].id}/assignments/{env['asg_any'].id}/submissions"
-    ticket = create_access_token({"sub": env["mhs"].id, "role": "MAHASISWA", "scope": "upload", "path": path})
+    ticket = upload_ticket(env["mhs"].id, path, "submission")
     headers = {"Authorization": f"Bearer {ticket}"}
 
     ok = client.post(path, headers=headers, files={"file": ("a.pdf", create_valid_pdf_bytes("Jawaban"), "application/pdf")})
@@ -484,3 +492,99 @@ def test_due_date_with_timezone_is_enforced_in_utc(client, setup_upload_env, db_
     assert detail.status_code == 200
     # Sent with an explicit offset, so a browser in any timezone shows the right local time.
     assert detail.json()["dueDate"].endswith("+00:00")
+
+
+def _submission_path(env, key: str = "asg_any") -> str:
+    return f"/classes/{env['class'].id}/assignments/{env[key].id}/submissions"
+
+
+def _pdf_upload():
+    return {"file": ("a.pdf", create_valid_pdf_bytes("Jawaban"), "application/pdf")}
+
+
+def test_expired_upload_ticket_is_refused(client, setup_upload_env):
+    env = setup_upload_env
+    path = _submission_path(env)
+    ticket = upload_ticket(env["mhs"].id, path, "submission", minutes=-5)
+    res = client.post(path, headers={"Authorization": f"Bearer {ticket}"}, files=_pdf_upload())
+    assert res.status_code == 401
+
+
+def test_ticket_of_another_user_cannot_submit_for_the_student(client, setup_upload_env, db_session):
+    """A ticket always acts as the user it was signed for: the outsider is not enrolled, so it is refused."""
+    env = setup_upload_env
+    path = _submission_path(env)
+    ticket = upload_ticket(env["mhs_other"].id, path, "submission")
+    res = client.post(path, headers={"Authorization": f"Bearer {ticket}"}, files=_pdf_upload())
+    assert res.status_code == 403
+    assert db_session.query(Submission).filter(Submission.assignmentId == env["asg_any"].id).count() == 0
+
+
+def test_ticket_for_another_assignment_is_refused(client, setup_upload_env):
+    env = setup_upload_env
+    ticket = upload_ticket(env["mhs"].id, _submission_path(env, "asg_any"), "submission")
+    res = client.post(
+        _submission_path(env, "asg_pdf"), headers={"Authorization": f"Bearer {ticket}"}, files=_pdf_upload()
+    )
+    assert res.status_code == 401
+
+
+@pytest.mark.parametrize("purpose", ["scan-page", "reference-document", "", "unknown"])
+def test_ticket_for_another_purpose_is_refused(client, setup_upload_env, purpose):
+    env = setup_upload_env
+    path = _submission_path(env)
+    ticket = upload_ticket(env["mhs"].id, path, purpose)
+    res = client.post(path, headers={"Authorization": f"Bearer {ticket}"}, files=_pdf_upload())
+    assert res.status_code == 401
+
+
+def test_ticket_without_purpose_is_refused(client, setup_upload_env):
+    env = setup_upload_env
+    path = _submission_path(env)
+    old_style = create_access_token({"sub": env["mhs"].id, "scope": "upload", "path": path})
+    res = client.post(path, headers={"Authorization": f"Bearer {old_style}"}, files=_pdf_upload())
+    assert res.status_code == 401
+
+
+def test_file_over_the_limit_is_refused_even_with_a_valid_ticket(client, setup_upload_env, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "MAX_FILE_SIZE_MB", 1)
+    env = setup_upload_env
+    path = _submission_path(env)
+    ticket = upload_ticket(env["mhs"].id, path, "submission")
+    big = b"%PDF-1.4\n" + (b"A" * (2 * 1024 * 1024))
+    res = client.post(
+        path, headers={"Authorization": f"Bearer {ticket}"}, files={"file": ("big.pdf", big, "application/pdf")}
+    )
+    assert res.status_code == 400
+    assert "1mb" in res.text.lower()
+
+
+def test_reference_document_ticket_is_for_the_lecturer_and_its_own_path(client, setup_upload_env):
+    env = setup_upload_env
+    path = f"/classes/{env['class'].id}/assignments/{env['asg_any'].id}/reference-documents"
+
+    ok = client.post(
+        path,
+        headers={"Authorization": f"Bearer {upload_ticket(env['dosen'].id, path, 'reference-document')}"},
+        files={"file": ("kunci.pdf", create_valid_pdf_bytes("Kunci jawaban"), "application/pdf")},
+        data={"sourceType": "ANSWER_KEY"},
+    )
+    assert ok.status_code == 202, ok.text
+
+    # A student's ticket for the same path: right purpose and path, wrong person.
+    student = client.post(
+        path,
+        headers={"Authorization": f"Bearer {upload_ticket(env['mhs'].id, path, 'reference-document')}"},
+        files={"file": ("kunci.pdf", create_valid_pdf_bytes("Kunci jawaban"), "application/pdf")},
+    )
+    assert student.status_code == 403
+
+    # A submission ticket does not open the reference-document endpoint.
+    wrong_purpose = client.post(
+        path,
+        headers={"Authorization": f"Bearer {upload_ticket(env['dosen'].id, path, 'submission')}"},
+        files={"file": ("kunci.pdf", create_valid_pdf_bytes("Kunci jawaban"), "application/pdf")},
+    )
+    assert wrong_purpose.status_code == 401

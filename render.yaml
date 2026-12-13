@@ -7,6 +7,8 @@ services:
     rootDir: apps/backend
     dockerfilePath: ./Dockerfile
     plan: starter
+    # Deploys come from .github/workflows/deploy-backend.yml (after green CI) or Manual Deploy.
+    autoDeploy: false
     region: singapore
     healthCheckPath: /health
     envVars:
@@ -28,8 +30,22 @@ services:
         value: production
       - key: SEED_DEMO
         value: "false"
+      - key: LOG_FORMAT
+        value: json
+      # Uploads: disk (default) keeps files on the 1 GB disk below. For a free/ephemeral disk switch to
+      # STORAGE_BACKEND=s3 and fill the S3_* values (Cloudflare R2). See docs/devops/DEPLOYMENT.md.
+      - key: STORAGE_BACKEND
+        value: local
       - key: STORAGE_DIR
         value: /var/data/storage
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
     disk:
       name: dexa-storage
       mountPath: /var/data

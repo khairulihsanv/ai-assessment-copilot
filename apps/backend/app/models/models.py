@@ -154,6 +154,9 @@ class RubricCriterion(Base):
     position = Column(Integer, nullable=False, default=0, server_default="0")
     expectedAnswer = Column(String, nullable=True)
 
+    # Optional: question numbers this criterion is about ("1, 2a"), written by the lecturer. Never guessed.
+    questionRefs = Column(String, nullable=True)
+
     answerKey = Column(Text, nullable=True)
     material = Column(Text, nullable=True)
     answerKeyEmbedding = Column(JsonType, nullable=True)
@@ -263,6 +266,13 @@ class SubmissionPage(Base):
     ocrStatus = Column(String, default="SUCCESS", nullable=False)
     ocrError = Column(Text, nullable=True)
     source = Column(String, default="IMAGE", nullable=False)
+    # How the page was read (rapidocr, vision:<model>, pdf-text), the engine's confidence (0-1; vision gives none),
+    # tokens spent, and how much of the OCR text the student changed. NULL = not known.
+    engine = Column(String, nullable=True)
+    ocrConfidence = Column(Float, nullable=True)
+    ocrTokens = Column(Integer, nullable=True)
+    editRatio = Column(Float, nullable=True)
+    studentEdited = Column(Boolean, nullable=True)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     __table_args__ = (
@@ -524,3 +534,59 @@ class EvaluatorConfigVersion(Base):
     parserVersion = Column(String, nullable=True)
     indexVersion = Column(String, nullable=True)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
+
+
+class AISetting(Base):
+    """An administrator's override of the environment defaults for one AI use case.
+
+    A NULL column means "not overridden": the environment value applies. API keys are never stored.
+    """
+
+    __tablename__ = "ai_settings"
+
+    use_case = Column(String, primary_key=True)
+    provider = Column(String, nullable=True)
+    model = Column(String, nullable=True)
+    timeout_seconds = Column(Float, nullable=True)
+    max_prompt_tokens = Column(Integer, nullable=True)
+    max_retries = Column(Integer, nullable=True)
+    reasoning_effort = Column(String, nullable=True)
+    enabled = Column(Boolean, nullable=True)
+    fallback_enabled = Column(Boolean, nullable=True)
+    fallback_model = Column(String, nullable=True)
+    input_cost_per_mtok = Column(Float, nullable=True)
+    output_cost_per_mtok = Column(Float, nullable=True)
+    updated_by = Column(String, nullable=True)
+    updated_at = Column(UTCDateTime, default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class AISettingAudit(Base):
+    """Who changed which AI setting, when, and from what to what."""
+
+    __tablename__ = "ai_settings_audit"
+
+    id = Column(String, primary_key=True, default=generate_id)
+    use_case = Column(String, nullable=False, index=True)
+    changed_by = Column(String, nullable=False)  # user id
+    changed_by_name = Column(String, nullable=False)  # name at that time, kept if the account is deleted
+    changed_at = Column(UTCDateTime, default=func.now(), nullable=False, index=True)
+    # {"model": {"old": "a", "new": "b"}}; null means "not overridden" (environment default).
+    changes = Column(JsonType, nullable=False)
+
+
+class AIUsage(Base):
+    """One call to an AI model. Holds counts only: never prompts, answers or images."""
+
+    __tablename__ = "ai_usage"
+
+    id = Column(String, primary_key=True, default=generate_id)
+    use_case = Column(String, nullable=False)
+    provider = Column(String, nullable=False)
+    model = Column(String, nullable=False)
+    prompt_tokens = Column(Integer, nullable=False, default=0)
+    completion_tokens = Column(Integer, nullable=False, default=0)
+    success = Column(Boolean, nullable=False, default=True)
+    latency_ms = Column(Integer, nullable=False, default=0)
+    created_at = Column(UTCDateTime, default=func.now(), nullable=False)
+
+    __table_args__ = (Index("ix_ai_usage_created_use_case", "created_at", "use_case"),)

@@ -2,15 +2,18 @@ import hashlib
 import math
 import os
 import re
+import time
 from typing import Any
 
 import httpx
 
 from app.config import settings
+from app.services.ai import usage as ai_usage
+from app.services.ai.config import UseCase
+from app.services.ai.config import resolve as resolve_ai
 
 EMBEDDING_DIMENSION = 768
 MOCK_MODEL = "test-deterministic-mock-v1"
-EMBED_TIMEOUT_SECONDS = 60.0
 MAX_EMBED_CHARS = 4000
 
 
@@ -128,11 +131,14 @@ async def _ollama_embed_batch(texts: list[str]) -> list[list[float]]:
 
 async def _ollama_embed_slice(texts: list[str]) -> list[list[float]]:
     """Call Ollama's batch /api/embed, falling back to legacy /api/embeddings on 404."""
-    model = settings.OLLAMA_EMBED_MODEL
+    cfg = resolve_ai(UseCase.EMBEDDING)
+    if not cfg.enabled:
+        raise EmbeddingProviderUnavailableError("Embedding dinonaktifkan oleh admin; pencarian bukti memakai mode leksikal.")
+    model = cfg.model
     base = settings.OLLAMA_BASE_URL.rstrip("/")
     inputs = [t[:MAX_EMBED_CHARS] for t in texts]
 
-    async with httpx.AsyncClient(timeout=EMBED_TIMEOUT_SECONDS) as client:
+    async with httpx.AsyncClient(timeout=cfg.timeout_seconds) as client:
         resp = await client.post(f"{base}/api/embed", json={"model": model, "input": inputs})
         if resp.status_code == 200:
             vectors = _extract_vectors(resp.json())
@@ -167,7 +173,7 @@ async def _ollama_embed_slice(texts: list[str]) -> list[list[float]]:
 async def generate_embeddings_batch(texts: list[str], allow_mock: bool | None = None) -> list[EmbeddingResult]:
     """Embed several texts in one call. Empty texts map to zero vectors."""
     is_test_env = _is_test_env(allow_mock)
-    model_label = MOCK_MODEL if is_test_env else settings.OLLAMA_EMBED_MODEL
+    model_label = MOCK_MODEL if is_test_env else resolve_ai(UseCase.EMBEDDING).model
 
     results: list[EmbeddingResult | None] = [None] * len(texts)
     pending_idx: list[int] = []
@@ -183,14 +189,22 @@ async def generate_embeddings_batch(texts: list[str], allow_mock: bool | None = 
                 results[i] = EmbeddingResult(_mock_vector(texts[i]), MOCK_MODEL, EMBEDDING_DIMENSION, True)
         else:
             error: str | None = None
+            started = time.monotonic()
             try:
                 vectors = await _ollama_embed_batch([texts[i] for i in pending_idx])
+                await ai_usage.record(
+                    UseCase.EMBEDDING, "ollama", model_label, latency_ms=int((time.monotonic() - started) * 1000)
+                )
                 for i, vec in zip(pending_idx, vectors):
-                    results[i] = EmbeddingResult(vec, settings.OLLAMA_EMBED_MODEL, EMBEDDING_DIMENSION, False)
+                    results[i] = EmbeddingResult(vec, model_label, EMBEDDING_DIMENSION, False)
             except EmbeddingDimensionMismatchError:
                 raise
             except Exception as exc:  # network errors, provider errors
                 error = str(exc)
+                await ai_usage.record(
+                    UseCase.EMBEDDING, "ollama", model_label, success=False,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                )
 
             if error is not None:
                 if is_test_env:

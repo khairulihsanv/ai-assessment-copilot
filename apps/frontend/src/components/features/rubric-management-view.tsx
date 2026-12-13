@@ -28,6 +28,7 @@ interface Criterion {
   weight: number;
   answerKey?: string | null;
   material?: string | null;
+  questionRefs?: string | null;
   answerKeyEmbedding?: unknown | null;
   materialEmbedding?: unknown | null;
 }
@@ -190,6 +191,7 @@ export function RubricManagementView({
               weight: c.weight,
               answerKey: c.answerKey || "",
               material: c.material || "",
+              questionRefs: c.questionRefs || "",
             })),
           }}
           onSuccess={() => {

@@ -146,3 +146,13 @@ def client(db_session):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_ai_settings_cache():
+    """Administrator overrides are cached for a few seconds; never let one test's cache reach the next."""
+    from app.services.ai import config as ai_config
+
+    ai_config.invalidate()
+    yield
+    ai_config.invalidate()

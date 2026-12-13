@@ -16,16 +16,21 @@ from __future__ import annotations
 import base64
 import io
 import logging
-from dataclasses import dataclass
+import time
 
 import httpx
 
 from app.config import settings
+from app.services.ai import usage
+from app.services.ai.common import VisionOCRError, VisionTranscript
+from app.services.ai.config import UseCase, key_installed, resolve
+from app.services.ai.providers import groq as groq_provider
+from app.services.ai.providers import ollama as ollama_provider
 
 logger = logging.getLogger(__name__)
 
-VISION_TIMEOUT_SECONDS = 120.0
-MAX_TRANSCRIPT_TOKENS = 2048
+
+__all__ = ["VisionOCRError", "VisionTranscript", "is_configured", "model_name", "prepare_image", "transcribe"]
 
 TRANSCRIBE_PROMPT = """Ini foto lembar jawaban ujian atau tugas mahasiswa. Salin SELURUH teks pada gambar persis seperti tertulis, tulisan tangan maupun cetak, baris demi baris dan sesuai urutan bacanya.
 
@@ -40,28 +45,15 @@ Aturan:
 Balas hanya dengan teks salinan, tanpa pembuka atau penutup."""
 
 
-class VisionOCRError(Exception):
-    """The vision model could not transcribe the page."""
-
-
-@dataclass
-class VisionTranscript:
-    text: str
-    provider: str
-    model: str
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-
-
 def is_configured() -> bool:
-    provider = settings.OCR_VISION_PROVIDER
-    if provider == "groq":
-        return bool(settings.GROQ_API_KEY)
-    return provider == "ollama"
+    cfg = resolve(UseCase.OCR_VISION)
+    if not cfg.enabled:
+        return False
+    return key_installed("groq") if cfg.provider == "groq" else cfg.provider == "ollama"
 
 
 def model_name() -> str:
-    return settings.GROQ_VISION_MODEL if settings.OCR_VISION_PROVIDER == "groq" else settings.OLLAMA_VISION_MODEL
+    return resolve(UseCase.OCR_VISION).model
 
 
 def prepare_image(image_bytes: bytes, max_side: int | None = None) -> bytes:
@@ -88,79 +80,36 @@ def _clean(text: str) -> str:
     return text.strip()
 
 
-async def _groq(client: httpx.AsyncClient, b64: str) -> VisionTranscript:
-    model = settings.GROQ_VISION_MODEL
-    res = await client.post(
-        f"{settings.GROQ_BASE_URL.rstrip('/')}/chat/completions",
-        headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
-        json={
-            "model": model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": TRANSCRIBE_PROMPT},
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-                    ],
-                }
-            ],
-            "temperature": 0,
-            "max_completion_tokens": MAX_TRANSCRIPT_TOKENS,
-        },
-    )
-    if res.status_code != 200:
-        raise VisionOCRError(f"Groq vision HTTP {res.status_code}: {(res.text or '')[:200]}")
-    data = res.json()
-    try:
-        text = data["choices"][0]["message"]["content"] or ""
-    except (KeyError, IndexError) as exc:
-        raise VisionOCRError(f"Groq vision: respons tidak valid ({exc})") from exc
-    usage = data.get("usage") or {}
-    return VisionTranscript(
-        _clean(text), "groq", model, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
-    )
-
-
-async def _ollama(client: httpx.AsyncClient, b64: str) -> VisionTranscript:
-    model = settings.OLLAMA_VISION_MODEL
-    res = await client.post(
-        f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/chat",
-        json={
-            "model": model,
-            "messages": [{"role": "user", "content": TRANSCRIBE_PROMPT, "images": [b64]}],
-            "stream": False,
-            "keep_alive": settings.OLLAMA_KEEP_ALIVE,
-            "options": {"temperature": 0, "num_predict": MAX_TRANSCRIPT_TOKENS},
-        },
-    )
-    if res.status_code == 404:
-        raise VisionOCRError(f"Model '{model}' belum tersedia di Ollama. Jalankan: ollama pull {model}")
-    if res.status_code != 200:
-        raise VisionOCRError(f"Ollama vision HTTP {res.status_code}: {(res.text or '')[:200]}")
-    data = res.json()
-    return VisionTranscript(
-        _clean((data.get("message") or {}).get("content") or ""),
-        "ollama",
-        model,
-        int(data.get("prompt_eval_count") or 0),
-        int(data.get("eval_count") or 0),
-    )
-
-
 async def transcribe(image_bytes: bytes) -> VisionTranscript:
     """Transcribe one page image. Raises ``VisionOCRError`` on any failure."""
+    cfg = resolve(UseCase.OCR_VISION)
     if not is_configured():
-        raise VisionOCRError("Model vision untuk OCR belum dikonfigurasi (OCR_VISION_PROVIDER).")
+        raise VisionOCRError("Model vision untuk OCR belum dikonfigurasi atau dinonaktifkan (OCR_VISION).")
     try:
         b64 = base64.b64encode(prepare_image(image_bytes)).decode("ascii")
     except Exception as exc:
         raise VisionOCRError(f"Gambar tidak dapat disiapkan untuk model vision: {exc}") from exc
 
-    timeout = httpx.Timeout(VISION_TIMEOUT_SECONDS, connect=10.0)
+    adapter = groq_provider if cfg.provider == "groq" else ollama_provider
+    timeout = httpx.Timeout(cfg.timeout_seconds, connect=10.0)
+    started = time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            if settings.OCR_VISION_PROVIDER == "groq":
-                return await _groq(client, b64)
-            return await _ollama(client, b64)
-    except httpx.HTTPError as exc:
+            result = await adapter.vision(client, b64, TRANSCRIBE_PROMPT, cfg, _clean)
+    except (httpx.HTTPError, VisionOCRError) as exc:
+        await usage.record(
+            UseCase.OCR_VISION, cfg.provider, cfg.model, success=False,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+        if isinstance(exc, VisionOCRError):
+            raise
         raise VisionOCRError(f"Model vision tidak dapat dihubungi: {exc}") from exc
+    await usage.record(
+        UseCase.OCR_VISION,
+        result.provider,
+        result.model,
+        prompt_tokens=result.prompt_tokens,
+        completion_tokens=result.completion_tokens,
+        latency_ms=int((time.monotonic() - started) * 1000),
+    )
+    return result

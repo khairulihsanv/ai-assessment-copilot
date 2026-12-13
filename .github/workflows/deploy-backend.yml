@@ -1,0 +1,84 @@
+name: Deploy backend
+
+# Memicu deploy backend di Render setelah CI hijau di master, lalu memeriksa /health dan /ready.
+# Opsional: tanpa secret di bawah, workflow ini hanya mencetak pesan dan dilewati (bukan gagal).
+#
+#   RENDER_DEPLOY_HOOK_URL  Render → service dexa-backend → Settings → Deploy Hook
+#   BACKEND_PUBLIC_URL      alamat https publik backend, mis. https://dexa-backend.onrender.com
+#
+# render.yaml memakai autoDeploy: false, jadi deploy hanya terjadi lewat workflow ini atau tombol
+# "Manual Deploy" di Render. Frontend (Vercel) tidak diatur di sini: Vercel deploy dari Git sendiri.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Satu deploy pada satu waktu; deploy yang sedang berjalan tidak dibatalkan di tengah jalan.
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy dan smoke test
+    # Hanya setelah CI untuk push ke master lulus, atau saat dijalankan manual.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Periksa konfigurasi
+        id: cfg
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          URL: ${{ secrets.BACKEND_PUBLIC_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice title=Deploy dilewati::Secret RENDER_DEPLOY_HOOK_URL belum diisi. Deploy backend manual dari dashboard Render (lihat docs/devops/DEPLOYMENT.md)."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$URL" ]; then
+            echo "::notice title=Smoke test dilewati::Secret BACKEND_PUBLIC_URL belum diisi."
+            echo "smoke=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Picu deploy di Render
+        if: steps.cfg.outputs.deploy == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          echo "::add-mask::$HOOK"
+          curl -fsS --max-time 30 -X POST "$HOOK" > /dev/null
+          echo "Deploy dipicu untuk commit ${GITHUB_SHA}."
+
+      # Render mengganti instance lama hanya setelah yang baru sehat, jadi pemeriksaan ini bisa
+      # menjawab dari instance lama bila deploy belum selesai. Beri waktu dulu, lalu periksa.
+      - name: Smoke test /health dan /ready
+        if: steps.cfg.outputs.deploy == 'true' && steps.cfg.outputs.smoke == 'true'
+        env:
+          URL: ${{ secrets.BACKEND_PUBLIC_URL }}
+        run: |
+          base="${URL%/}"
+          sleep 90
+          for i in $(seq 1 30); do
+            health="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/health" || true)"
+            ready="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/ready" || true)"
+            echo "percobaan $i: /health=$health /ready=$ready"
+            if [ "$health" = "200" ] && [ "$ready" = "200" ]; then
+              echo "Backend sehat setelah deploy."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Smoke test gagal::Backend belum sehat setelah deploy. Lihat docs/devops/ROLLBACK.md."
+          exit 1

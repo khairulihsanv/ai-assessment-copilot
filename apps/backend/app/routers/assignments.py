@@ -38,7 +38,7 @@ from app.schemas.assignment_schemas import (
     CreateAssignmentSchema,
     UpdateAssignmentSchema,
 )
-from app.security.dependencies import get_current_user
+from app.security.dependencies import PURPOSE_REFERENCE_DOCUMENT, get_current_user, upload_user
 from app.services.chunker_service import chunk_text
 from app.services.extractor_service import extract_text_from_buffer
 from app.services.storage_service import storage
@@ -627,7 +627,8 @@ async def upload_reference_document(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     sourceType: str = Form("MATERIAL"),
-    current_user: User = Depends(get_current_user),
+    # Straight from the browser with an upload ticket, or through the frontend in local setups.
+    current_user: User = Depends(upload_user(PURPOSE_REFERENCE_DOCUMENT)),
     db: Session = Depends(get_db),
 ):
     cls = db.query(Class).filter(Class.id == class_id).first()
