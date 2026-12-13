@@ -53,6 +53,11 @@ function roleLabel(role: string) {
   return role === "DOSEN" ? "Dosen" : "Mahasiswa";
 }
 
+function workspaceName(role: string) {
+  if (role === "ADMIN") return "Administrasi";
+  return role === "DOSEN" ? "Ruang kerja dosen" : "Ruang belajar";
+}
+
 /** Marks the clicked link at once, before the next page has arrived. */
 function NavLabel({ label, hidden }: { label: string; hidden?: boolean }) {
   const { pending } = useLinkStatus();
@@ -105,9 +110,7 @@ export function WorkspaceBrand({
       <BrandMark size={34} />
       <span className={styles.brandText}>
         <span className={styles.brandName}>dexa</span>
-        <span className={styles.brandRole}>
-          {user.role === "ADMIN" ? "Administrasi" : user.role === "DOSEN" ? "Ruang kerja dosen" : "Ruang belajar"}
-        </span>
+        <span className={styles.brandRole}>{workspaceName(user.role)}</span>
       </span>
     </Link>
   );
@@ -199,13 +202,20 @@ export function WorkspaceAccount({ user }: { user: WorkspaceUser }) {
   );
 }
 
-/** Icon rail on the left of the frame, the same for every role. */
+/**
+ * Navigation on the left, the same for every role: a labelled sidebar on wide screens and a
+ * compact icon rail between 1024 and 1279px (CSS decides which; the markup is the same).
+ */
 export function DashboardSidebar({ user }: { user: WorkspaceUser }) {
   const pathname = usePathname();
   return (
     <aside className={styles.rail} data-workspace-sidebar aria-label="Menu ruang kerja">
       <Link href="/dashboard" className={styles.railBrand} aria-label="Dexa Assessment — Beranda">
-        <BrandMark size={42} />
+        <BrandMark size={32} />
+        <span className={styles.railBrandText} aria-hidden="true">
+          <span className={styles.brandName}>dexa</span>
+          <span className={styles.brandRole}>{workspaceName(user.role)}</span>
+        </span>
       </Link>
       <nav aria-label="Navigasi utama" className={styles.railNav}>
         {navItems(user.role).map((item) => (
@@ -223,7 +233,16 @@ export function DashboardSidebar({ user }: { user: WorkspaceUser }) {
           active={pathname === "/settings"}
           className={styles.railLink}
         />
-        <LogoutButton />
+        <div className={styles.railAccount}>
+          <span className={styles.accountAvatar} aria-hidden="true">
+            {getInitials(user.name)}
+          </span>
+          <div className={styles.accountIdentity}>
+            <p title={user.name}>{user.name}</p>
+            <span>{roleLabel(user.role)}</span>
+          </div>
+          <LogoutButton />
+        </div>
       </div>
     </aside>
   );

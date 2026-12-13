@@ -1,4 +1,10 @@
-/* Workspace navigation: the rail on desktop and the drawer on small screens. */
+/*
+ * Workspace navigation. One markup, three layouts:
+ *   < 1024px      drawer (native modal <dialog>), opened from the top bar
+ *   1024–1279px   80px icon rail with small captions
+ *   >= 1280px     232px labelled sidebar with the account at the bottom
+ * Surfaces are flat: a white column with a 1px line, the active item tinted mint.
+ */
 .palette {
   color: var(--sidebar-foreground);
 }
@@ -6,69 +12,75 @@
 .rail :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* Brand */
-.brand { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; border-radius: 12px; }
+.brand { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; border-radius: 8px; }
 .brandText { display: flex; min-width: 0; flex-direction: column; line-height: 1.15; }
-.brandName { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--foreground); }
+.brandName { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--foreground); }
 .brandRole { overflow: hidden; color: var(--muted-foreground); font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Rail */
+/* Rail / sidebar (hidden below 1024px) */
 .rail { display: none; }
-.railBrand { display: flex; justify-content: center; padding: 4px 0 8px; border-radius: 14px; }
-.railNav { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-.railFooter { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.railBrand { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; border-radius: 8px; }
+.railBrandText { display: none; min-width: 0; flex-direction: column; line-height: 1.15; }
+.railNav { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.railFooter { display: flex; flex-direction: column; gap: 2px; }
 .railLink {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  width: 66px;
-  min-height: 54px;
-  border-radius: 16px;
-  background: var(--card);
+  gap: 4px;
+  min-height: 52px;
+  padding: 6px 4px;
+  border-radius: 8px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.15;
+  overflow-wrap: normal;
+  white-space: nowrap;
+  text-align: center;
 }
-.railLink:hover { color: var(--foreground); }
+.railLink:hover { background: var(--muted); color: var(--foreground); }
 .railLink[aria-current="page"],
-.railLink:has([data-pending]) { background: var(--primary); color: var(--primary-foreground); }
+.railLink:has([data-pending]) { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
+.railAccount { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.railAccount .accountAvatar,
+.railAccount .accountIdentity { display: none; }
 
 /* Drawer list */
-.scrollArea { flex: 1; min-height: 0; overflow-y: auto; padding-block: 16px; scrollbar-width: thin; }
+.scrollArea { flex: 1; min-height: 0; overflow-y: auto; padding-block: 12px; scrollbar-width: thin; }
 .navigation { padding-inline: 12px; }
-.navList { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.navList { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .navLink {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 46px;
-  padding: 8px 14px;
-  border-radius: 14px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
   color: var(--sidebar-foreground);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .navLink > svg { flex-shrink: 0; color: var(--muted-foreground); }
 .navLink:hover { background: var(--muted); }
 .navLink[aria-current="page"],
-.navLink:has([data-pending]) { background: var(--secondary); color: var(--secondary-foreground); }
+.navLink:has([data-pending]) { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); font-weight: 600; }
 .navLink[aria-current="page"] > svg { color: currentColor; }
 .linkLabel { min-width: 0; overflow-wrap: anywhere; }
-.navDivider { height: 1px; margin: 12px 14px; background: var(--sidebar-border); }
+.navDivider { height: 1px; margin: 10px 12px; background: var(--sidebar-border); }
 
-.brandRow { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 14px; border-bottom: 1px solid var(--sidebar-border); }
-.collapseButton { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; color: var(--muted-foreground); }
+.brandRow { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--sidebar-border); }
+.collapseButton { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; color: var(--muted-foreground); }
 .collapseButton:hover { background: var(--muted); color: var(--foreground); }
 
 /* Account */
-.account { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--sidebar-border); }
-.accountAvatar { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--secondary); color: var(--secondary-foreground); font-size: 12px; font-weight: 700; }
+.account { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--sidebar-border); }
+.accountAvatar { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--secondary); color: var(--secondary-foreground); font-size: 12px; font-weight: 700; }
 .accountIdentity { flex: 1; min-width: 0; }
-.accountIdentity p { overflow: hidden; color: var(--foreground); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.accountIdentity p { overflow: hidden; color: var(--foreground); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .accountIdentity > span { display: block; color: var(--muted-foreground); font-size: 12px; }
-.logoutButton { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; color: var(--muted-foreground); cursor: pointer; }
+.logoutButton { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; color: var(--muted-foreground); cursor: pointer; }
 .logoutButton:hover { background: var(--danger-bg); color: var(--danger-fg); }
 .logoutButton:disabled { cursor: wait; opacity: 0.6; }
 
@@ -76,7 +88,7 @@
 .drawer {
   position: fixed;
   inset: 0 auto 0 0;
-  width: min(300px, 88vw);
+  width: min(296px, 88vw);
   max-width: none;
   height: 100dvh;
   max-height: none;
@@ -85,9 +97,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 0;
-  border-radius: 0 24px 24px 0;
+  border-right: 1px solid var(--sidebar-border);
+  border-radius: 0;
   background: var(--sidebar);
   color: var(--sidebar-foreground);
+  box-shadow: var(--shadow-overlay);
 }
 .drawerInner { display: flex; flex-direction: column; min-height: 100%; }
 .drawer .scrollArea { overflow-y: visible; }
@@ -95,16 +109,38 @@
 @media (min-width: 1024px) {
   .rail {
     position: sticky;
-    top: 14px;
+    top: 0;
     z-index: 30;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    align-items: center;
-    gap: 10px;
-    width: 86px;
-    height: calc(100dvh - 28px);
-    padding: 14px 10px;
+    gap: 12px;
+    width: 80px;
+    height: 100dvh;
+    padding: 12px 8px;
+    border-right: 1px solid var(--sidebar-border);
     background: var(--sidebar);
   }
+}
+
+@media (min-width: 1280px) {
+  .rail { width: 232px; padding: 12px; }
+  .railBrand { justify-content: flex-start; padding: 0 8px; margin-bottom: 8px; }
+  .railBrandText { display: flex; }
+  .railLink {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+  }
+  .railLink[aria-current="page"],
+  .railLink:has([data-pending]) { font-weight: 600; }
+  .railFooter { gap: 8px; }
+  .railAccount { flex-direction: row; gap: 10px; padding: 10px 0 0 8px; border-top: 1px solid var(--sidebar-border); }
+  .railAccount .accountAvatar { display: flex; }
+  .railAccount .accountIdentity { display: block; }
 }
