@@ -156,3 +156,4 @@ Hasil di sandbox Sesi 5:
 | mypy | bersih |
 | csrf vitest | 6 passed |
 | gitleaks | 2 false positive, SEC-01 ditemukan manual |
+| gitleaks di CI (`detect`, riwayat git) | 2 false positive baru dari sesi ini (alfabet kunci pendaftaran di `classes.py`, secret salah yang disengaja di `test_security_session5.py`) dikecualikan secara sempit di `.gitleaks.toml`: satu baris konstanta dan satu berkas tes, hanya untuk aturan `generic-api-key`. Lokal: `no leaks found` |
