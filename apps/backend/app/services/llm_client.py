@@ -195,7 +195,7 @@ async def check_health() -> dict[str, Any]:
         else:
             ollama_error = f"Ollama HTTP {res.status_code}"
     except httpx.HTTPError:
-        ollama_error = f"Ollama tidak dapat dihubungi di {base}"
+        ollama_error = "Server model lokal (Ollama) tidak dapat dihubungi"  # no internal URL in replies (SEC-08)
 
     def has_model(name: str) -> bool:
         wanted = name if ":" in name else f"{name}:latest"

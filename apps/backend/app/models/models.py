@@ -78,6 +78,8 @@ class User(Base):
     passwordHash = Column(String, nullable=False)
     role = Column(SQLEnum(Role, name="Role", create_type=False), nullable=False)
     avatarUrl = Column(String, nullable=True)
+    # Raised on logout: every token signed with an older value stops working (SEC-09).
+    tokenVersion = Column(Integer, default=0, server_default="0", nullable=False)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     # Relationships

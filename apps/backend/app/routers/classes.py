@@ -1,5 +1,4 @@
-import random
-import string
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,13 +20,19 @@ from app.schemas.class_schemas import (
     UpdateClassSchema,
 )
 from app.security.dependencies import get_current_user
+from app.security.rate_limit import rate_limit
 
 classes_router = APIRouter(prefix="/classes", tags=["classes"])
 
 
+ENROLLMENT_KEY_LENGTH = 8
+# No 0/O or 1/I: the code is read aloud and typed from a projector.
+ENROLLMENT_KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
 def generate_enrollment_key() -> str:
-    chars = string.ascii_uppercase + string.digits
-    return "".join(random.choices(chars, k=6))
+    """Cryptographically random class code (SEC-05). 32^8 ≈ 1.1e12 codes; joining is also rate-limited."""
+    return "".join(secrets.choice(ENROLLMENT_KEY_ALPHABET) for _ in range(ENROLLMENT_KEY_LENGTH))
 
 
 @classes_router.get("")
@@ -118,7 +123,7 @@ def create_class(
     }
 
 
-@classes_router.post("/join", status_code=status.HTTP_201_CREATED)
+@classes_router.post("/join", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("join-class", max_requests=10, window_seconds=600))])
 def join_class(
     req: JoinClassSchema,
     current_user: User = Depends(get_current_user),

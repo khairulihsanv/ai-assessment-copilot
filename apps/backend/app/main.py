@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.logging_config import RequestLogMiddleware, configure_logging
+from app.security.body_limit import BodySizeLimitMiddleware
 from app.routers import (
     admin_ai_router,
     ai_router,
@@ -74,8 +75,21 @@ app.add_middleware(
 # Server-sent events (AI draft progress) are excluded by Starlette, so they still stream.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+# Refuse oversized bodies before an endpoint reads them into memory (SEC-06).
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_BODY_MB * 1024 * 1024)
+
 # Added last so it is outermost: it times and logs every request, including CORS preflights and errors.
 app.add_middleware(RequestLogMiddleware)
+
+
+@app.exception_handler(FileNotFoundError)
+async def missing_file_handler(request: Request, exc: FileNotFoundError):
+    # A stored file is gone (e.g. local disk lost on a free-plan restart). Say so; do not answer 500.
+    logger.warning("Stored file missing for %s: %s", request.url.path, exc)
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "Berkas tidak ditemukan di penyimpanan. Minta pemilik mengunggah ulang."},
+    )
 
 
 @app.exception_handler(Exception)

@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     S3_KEY_PREFIX: str = ""
     # One uploaded document (PDF/DOCX). Lab reports with figures are often well over 10 MB.
     MAX_FILE_SIZE_MB: int = 25
+    # Whole request body, all files and form fields together. Refused before it is read (SEC-06).
+    MAX_REQUEST_BODY_MB: int = 60
+    # Per-user limits on registration, joining classes, uploads and AI calls (SEC-04).
+    RATE_LIMIT_ENABLED: bool = True
     # Photographed or scanned answer sheets: pages per submission and size of one page image.
     SCAN_MAX_PAGES: int = 40
     SCAN_MAX_IMAGE_MB: int = 10

@@ -165,6 +165,19 @@ def _authenticate(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Logout raises the user's token version; tokens from before it no longer count (SEC-09).
+    # Tokens issued before versions existed carry none and count as version 0.
+    try:
+        token_version = int(payload.get("tv") or 0)
+    except (TypeError, ValueError):
+        token_version = -1
+    if token_version != (user.tokenVersion or 0):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesi sudah berakhir. Silakan login kembali.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     # User's role and permissions are strictly derived from the validated database record
     return user
 

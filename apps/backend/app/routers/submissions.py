@@ -65,6 +65,7 @@ from app.services.ocr_service import (
     ocr_service,
 )
 from app.services.storage_service import content_disposition, storage
+from app.security.rate_limit import rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,14 @@ def _resolve_page_ref(user_id: str, assignment_id: str, ref: str) -> str | None:
     if not object_key or "/" in object_key or "\\" in object_key or ".." in object_key:
         return None
     return object_key if hmac.compare_digest(_page_ref(user_id, assignment_id, object_key), ref) else None
+
+
+def _user_message(exc: Exception, fallback: str) -> str:
+    """Our own validation messages are written for users; a library's message is not (it can leak internals)."""
+    if type(exc).__module__.startswith("app."):
+        return str(exc)
+    logger.warning("Upload processing failed: %s: %s", type(exc).__name__, exc)
+    return fallback
 
 
 def _max_upload_bytes() -> int:
@@ -221,7 +230,7 @@ def list_submissions(
     return result
 
 
-@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions/ocr-scan")
+@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions/ocr-scan", dependencies=[Depends(rate_limit("ocr-scan", max_requests=120, window_seconds=600))])
 async def ocr_scan_preview(
     class_id: str,
     assignment_id: str,
@@ -309,7 +318,10 @@ async def ocr_scan_preview(
         try:
             pdf_pages = await scan_pipeline.read_pdf(file_bytes_list[0])
         except Exception as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=_user_message(e, "PDF tidak dapat dibaca. Pastikan file tidak rusak atau terkunci kata sandi."),
+            )
         for p in pdf_pages:
             pages_output.append({
                 "pageNumber": p["pageNumber"],
@@ -420,7 +432,7 @@ async def _ocr_image_pages_of_text_pdf(file_bytes: bytes) -> tuple[str, list[dic
     return text, pdf_pages
 
 
-@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED)
+@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("submit", max_requests=30, window_seconds=600))])
 async def submit_assignment(
     class_id: str,
     assignment_id: str,
@@ -714,7 +726,10 @@ async def submit_assignment(
                     ocr_status_val = "SUCCESS"
                     page_count_val = len(pdf_pages)
                 except Exception as ocr_err:
-                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ocr_err))
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=_user_message(ocr_err, "Halaman hasil pindaian di PDF tidak dapat dibaca."),
+                    )
             else:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dokumen tidak memuat teks yang dapat diekstrak atau dinilai")
         except InvalidFormatError as e:
@@ -724,7 +739,7 @@ async def submit_assignment(
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Gagal memproses dokumen: {e!s}",
+                detail=_user_message(e, "Gagal memproses dokumen. Pastikan file tidak rusak lalu coba lagi."),
             )
 
         if not extracted_content or not extracted_content.strip():
@@ -1301,7 +1316,7 @@ def _serialize_evaluation(ev: EvaluationRun) -> dict[str, Any]:
     }
 
 
-@submissions_router.post("/submissions/{submission_id}/grade")
+@submissions_router.post("/submissions/{submission_id}/grade", dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))])
 async def grade_submission_endpoint(
     submission_id: str,
     current_user: User = Depends(get_current_user),
@@ -1338,7 +1353,7 @@ async def _draft_job(ctx: _GradingContext, job: grading_jobs.GradingJob) -> dict
     return await run_in_threadpool(_save_evaluation, ctx, result, reference_blocks)
 
 
-@submissions_router.get("/submissions/{submission_id}/grade/stream")
+@submissions_router.get("/submissions/{submission_id}/grade/stream", dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))])
 async def grade_submission_stream(
     submission_id: str,
     request: Request,

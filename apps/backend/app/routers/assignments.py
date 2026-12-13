@@ -42,6 +42,7 @@ from app.security.dependencies import PURPOSE_REFERENCE_DOCUMENT, get_current_us
 from app.services.chunker_service import chunk_text
 from app.services.extractor_service import extract_text_from_buffer
 from app.services.storage_service import storage
+from app.security.rate_limit import rate_limit
 
 assignments_router = APIRouter(tags=["assignments"])
 
@@ -620,7 +621,7 @@ def delete_assignment(
     return {"success": True, "message": "Tugas berhasil dihapus"}
 
 
-@assignments_router.post("/classes/{class_id}/assignments/{assignment_id}/reference-documents", status_code=status.HTTP_202_ACCEPTED)
+@assignments_router.post("/classes/{class_id}/assignments/{assignment_id}/reference-documents", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(rate_limit("reference-upload", max_requests=30, window_seconds=600))])
 async def upload_reference_document(
     class_id: str,
     assignment_id: str,

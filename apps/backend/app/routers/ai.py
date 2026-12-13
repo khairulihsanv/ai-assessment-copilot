@@ -1,19 +1,33 @@
+import logging
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
+from app.models.enums import Role
 from app.models.models import User
-from app.security.dependencies import get_current_user
-from app.services.extractor_service import extract_text_from_buffer
+from app.security.dependencies import require_roles
+from app.security.rate_limit import rate_limit
+from app.services.extractor_service import (
+    CorruptDocumentError,
+    EmptyExtractedTextError,
+    InvalidFormatError,
+    extract_text_from_buffer,
+)
 from app.services.ai.config import UseCase, key_installed, resolve
 from app.services.llm_client import check_health
 
+logger = logging.getLogger(__name__)
+
 ai_router = APIRouter(prefix="/ai", tags=["ai"])
 
+# Students never call these: lecturers extract answer keys and check whether drafts can run (SEC-08).
+staff_only = require_roles([Role.DOSEN, Role.ADMIN])
 
-@ai_router.post("/extract-text")
+
+@ai_router.post("/extract-text", dependencies=[Depends(rate_limit("extract-text", max_requests=30, window_seconds=600))])
 async def extract_text_endpoint(
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(staff_only),
 ):
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File tidak ditemukan")
@@ -44,21 +58,25 @@ async def extract_text_endpoint(
     try:
         text = await run_in_threadpool(extract_text_from_buffer, file_bytes, file_type)
         return {"success": True, "text": text}
-    except Exception as e:
+    except (InvalidFormatError, EmptyExtractedTextError, CorruptDocumentError) as e:
+        # Our own messages, written for the user.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        logger.exception("Text extraction failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Gagal mengekstrak teks: {e!s}",
+            detail="Gagal mengekstrak teks dari file. Pastikan file tidak rusak lalu coba lagi.",
         )
 
 
 @ai_router.get("/status")
-async def ai_status_endpoint(current_user: User = Depends(get_current_user)):
+async def ai_status_endpoint(current_user: User = Depends(staff_only)):
     """Whether the configured model (and embedding model) can serve AI drafts right now."""
     return await check_health()
 
 
 @ai_router.post("/test")
-def ai_test_endpoint(current_user: User = Depends(get_current_user)):
+def ai_test_endpoint(current_user: User = Depends(staff_only)):
     cfg = resolve(UseCase.GRADING)
     return {
         "status": "ok",

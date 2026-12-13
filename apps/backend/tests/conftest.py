@@ -156,3 +156,14 @@ def _fresh_ai_settings_cache():
     ai_config.invalidate()
     yield
     ai_config.invalidate()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Request limits are per process; one test's requests must not use up the next test's allowance."""
+    from app.security import rate_limit
+    from app.security.dependencies import login_rate_limiter
+
+    rate_limit.reset_all()
+    login_rate_limiter.attempts.clear()
+    yield

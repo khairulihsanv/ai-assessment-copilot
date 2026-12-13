@@ -1,3 +1,4 @@
+import logging
 import hashlib
 import uuid
 from datetime import UTC, datetime
@@ -22,6 +23,8 @@ from app.services.embedding_service import (
 )
 from app.services.extractor_service import extract_text_from_buffer
 from app.services.storage_service import content_disposition, storage
+
+logger = logging.getLogger(__name__)
 
 documents_router = APIRouter(prefix="/document-versions", tags=["documents"])
 
@@ -181,12 +184,13 @@ async def approve_document_version(
             )
         except Exception as e:
             version.extractionStatus = DocumentStatus.FAILED
-            version.errorMessage = f"Kesalahan internal saat indexing: {e}"
+            logger.exception("Indexing failed for document version %s", version.id)
+            version.errorMessage = "Kesalahan internal saat indexing. Coba lagi atau hubungi admin."
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Kesalahan indexing: {e}",
-            )
+                detail="Kesalahan internal saat indexing. Coba lagi atau hubungi admin.",
+            ) from e
 
     # 3. Clean up any existing embeddings for this version to ensure retry does not duplicate rows
     db.execute(text('DELETE FROM chunk_embeddings WHERE "documentVersionId" = :vid'), {"vid": version.id})
