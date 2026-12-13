@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -63,6 +64,11 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
                 "require": ["exp", "iss", "aud", "sub"],
             },
         )
+
+        # The leeway above is for a signer whose clock runs ahead (iat/nbf). It must not keep a
+        # token alive after its expiry, so exp is checked again without it.
+        if float(payload["exp"]) <= time.time():
+            return None
 
         user_id = payload.get("sub")
         if not user_id or not str(user_id).strip():
