@@ -14,15 +14,11 @@ async function isTokenValid(token: string | undefined): Promise<boolean> {
 
     const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf-8"));
     if (!payload.sub) return false;
-    if (payload.exp && payload.exp * 1000 < Date.now()) {
-      return false;
-    }
-    if (payload.iss && payload.iss !== "dexa-backend") {
-      return false;
-    }
-    if (payload.aud && payload.aud !== "dexa-client") {
-      return false;
-    }
+    // Same claims the backend requires (SEC-10): issuer, audience and expiry must be present.
+    if (typeof payload.exp !== "number" || payload.exp * 1000 < Date.now()) return false;
+    if (payload.iss !== "dexa-backend" || payload.aud !== "dexa-client") return false;
+    // An upload ticket opens one upload, never a page session.
+    if (payload.scope !== undefined) return false;
 
     const enc = new TextEncoder();
     const data = enc.encode(`${headerB64}.${payloadB64}`);
@@ -41,8 +37,47 @@ async function isTokenValid(token: string | undefined): Promise<boolean> {
   }
 }
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * CSRF guard for the BFF (second layer; the session cookie is already SameSite=Lax).
+ * A request that changes data must come from this site: the browser's Origin (or Sec-Fetch-Site)
+ * says where the page that sent it lives. Requests without either header (server-to-server,
+ * old clients) pass; they carry no ambient cookie from another site.
+ */
+export function isCrossSiteMutation(input: {
+  method: string;
+  pathname: string;
+  origin: string | null;
+  host: string | null;
+  secFetchSite: string | null;
+}): boolean {
+  if (!input.pathname.startsWith("/api/") || SAFE_METHODS.has(input.method.toUpperCase())) return false;
+  if (input.secFetchSite === "cross-site") return true;
+  if (!input.origin || input.origin === "null") return input.origin === "null";
+  try {
+    return new URL(input.origin).host !== input.host;
+  } catch {
+    return true;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const { nextUrl } = request;
+
+  if (
+    isCrossSiteMutation({
+      method: request.method,
+      pathname: nextUrl.pathname,
+      origin: request.headers.get("origin"),
+      host: request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? nextUrl.host,
+      secFetchSite: request.headers.get("sec-fetch-site"),
+    })
+  ) {
+    return NextResponse.json({ error: "Permintaan lintas situs ditolak" }, { status: 403 });
+  }
+  if (nextUrl.pathname.startsWith("/api/")) return NextResponse.next();
+
   const token = request.cookies.get("dexa_session")?.value;
   const loggedIn = await isTokenValid(token);
 
@@ -90,5 +125,6 @@ export const config = {
     "/admin/:path*",
     "/login",
     "/register",
+    "/api/:path*",
   ],
 };

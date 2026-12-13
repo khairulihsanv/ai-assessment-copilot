@@ -17,6 +17,11 @@ WEBP_MARKER = b"WEBP"
 PDF_MAGIC = b"%PDF-"
 
 MAX_IMAGE_DIMENSION = 4096
+# A small file can decode to gigapixels (decompression bomb, SEC-07). 50 MP covers any phone camera.
+# Checked from the header before the pixels are decoded; Pillow's own limit stays as a backstop
+# (it warns above MAX_IMAGE_PIXELS and refuses above twice that).
+MAX_IMAGE_PIXELS = 50_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 MIN_IMAGE_DIMENSION = 10
 # Defaults only; the limits in force come from settings (SCAN_MAX_IMAGE_MB, SCAN_MAX_PAGES).
 MAX_IMAGE_SIZE_BYTES = settings.SCAN_MAX_IMAGE_MB * 1024 * 1024
@@ -84,11 +89,18 @@ class OCRService:
             raise InvalidImageFormatError(f"Format {fmt} bukan format gambar yang didukung.")
 
         try:
-            img = Image.open(io.BytesIO(image_bytes))
-            # Handle EXIF orientation if present
+            img = Image.open(io.BytesIO(image_bytes))  # reads the header only
+        except Exception as e:
+            raise InvalidImageFormatError("File gambar rusak atau tidak dapat dibuka.") from e
+        if img.width * img.height > MAX_IMAGE_PIXELS:
+            raise ImageDimensionError(
+                f"Resolusi gambar terlalu besar ({img.width}x{img.height} piksel). Maksimal sekitar 50 megapiksel."
+            )
+        try:
+            # Handle EXIF orientation if present (this decodes the pixels)
             img = ImageOps.exif_transpose(img)
         except Exception as e:
-            raise InvalidImageFormatError(f"File gambar rusak atau tidak dapat dibuka: {e}") from e
+            raise InvalidImageFormatError("File gambar rusak atau tidak dapat dibuka.") from e
 
         w, h = img.size
         if w < MIN_IMAGE_DIMENSION or h < MIN_IMAGE_DIMENSION:

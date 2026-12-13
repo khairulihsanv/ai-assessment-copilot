@@ -14,11 +14,11 @@ export async function POST(
   }
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
   const body = await request.text();
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}/reference-sets`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}/reference-sets`,
     {
       method: "POST",
       headers: {

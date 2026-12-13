@@ -16,7 +16,7 @@ export async function GET() {
   }
 
   try {
-    const token = signInternalToken({ id: session.user.id, role: session.user.role });
+    const token = signInternalToken(session.user);
     const res = await forwardToBackend(`${BACKEND_URL}/ai/status`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",

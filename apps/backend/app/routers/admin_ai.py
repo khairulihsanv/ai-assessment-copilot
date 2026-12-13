@@ -16,6 +16,7 @@ from app.security.dependencies import require_roles
 from app.services.ai import admin as ai_admin
 from app.services.ai import usage as ai_usage
 from app.services.ai.config import UseCase
+from app.security.rate_limit import rate_limit
 
 require_admin = require_roles([Role.ADMIN])
 
@@ -80,7 +81,7 @@ def reset_settings(
     return {"changed": sorted(changes), "useCases": ai_admin.describe(db)}
 
 
-@admin_ai_router.post("/settings/{use_case}/test")
+@admin_ai_router.post("/settings/{use_case}/test", dependencies=[Depends(rate_limit("ai-connection-test", max_requests=20, window_seconds=600))])
 async def test_connection(use_case: str, _admin: User = Depends(require_admin)) -> dict[str, Any]:
     return await ai_admin.test_connection(_use_case(use_case))
 

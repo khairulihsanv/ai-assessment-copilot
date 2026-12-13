@@ -70,6 +70,31 @@ def extract_pages_from_pdf(content: bytes) -> list[dict[str, Any]]:
         raise CorruptDocumentError(f"File PDF rusak atau tidak dapat dibaca: {e!s}")
 
 
+MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
+MAX_ZIP_MEMBERS = 5000
+MAX_COMPRESSION_RATIO = 200
+
+
+def check_zip_package(content: bytes, kind: str) -> None:
+    """Refuse a DOCX/PPTX whose zip would expand to an unreasonable size (zip bomb, SEC-07).
+
+    Reads only the zip directory, never the members.
+    """
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            infos = zf.infolist()
+    except zipfile.BadZipFile as e:
+        raise CorruptDocumentError(f"File {kind} rusak atau tidak dapat dibaca.") from e
+    if len(infos) > MAX_ZIP_MEMBERS:
+        raise InvalidFormatError(f"File {kind} memuat terlalu banyak bagian internal.")
+    total = sum(i.file_size for i in infos)
+    packed = sum(i.compress_size for i in infos) or 1
+    if total > MAX_UNZIPPED_BYTES or total / packed > MAX_COMPRESSION_RATIO and total > 10 * 1024 * 1024:
+        raise InvalidFormatError(f"Isi file {kind} terlalu besar setelah diekstrak. Simpan ulang dokumen lalu unggah lagi.")
+
+
 def extract_text_from_docx(content: bytes) -> str:
     import docx
 
@@ -79,6 +104,7 @@ def extract_text_from_docx(content: bytes) -> str:
     # DOCX is a zip package starting with PK\x03\x04
     if not content.startswith(b"PK\x03\x04"):
         raise InvalidFormatError("File bukan merupakan dokumen DOCX yang valid")
+    check_zip_package(content, "DOCX")
 
     try:
         doc = docx.Document(io.BytesIO(content))
@@ -104,6 +130,7 @@ def extract_text_from_pptx(content: bytes) -> str:
         raise InvalidFormatError("File PPTX kosong")
     if not content.startswith(b"PK\x03\x04"):
         raise InvalidFormatError("File bukan merupakan dokumen PPTX yang valid")
+    check_zip_package(content, "PPTX")
 
     try:
         import pptx

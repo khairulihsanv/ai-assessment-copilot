@@ -33,11 +33,13 @@ test.describe("E2E Alur Autentikasi Interaktif", () => {
     await page.click("button[type='submit']");
 
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
-    // Verifikasi nama pengguna muncul di dashboard
-    await expect(page.locator("text=Dr. Dosen A, M.Kom.").first()).toBeVisible({ timeout: 10000 });
+    // Verifikasi nama pengguna muncul di dashboard (sapaan di judul; nama di sidebar ringkas disembunyikan)
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Dr. Dosen A, M.Kom.", {
+      timeout: 10000,
+    });
 
     // Dosen melakukan Logout via tombol Keluar
-    const logoutBtn = page.locator("button[title='Keluar dari Akun']").first();
+    const logoutBtn = page.getByRole("button", { name: "Keluar dari akun" }).first();
     await logoutBtn.click();
     await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
 
@@ -57,6 +59,8 @@ test.describe("E2E Alur Autentikasi Interaktif", () => {
 
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
     // Verifikasi identitas mahasiswa di portal
-    await expect(page.locator("text=Mahasiswa A Pratama").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Mahasiswa A Pratama", {
+      timeout: 10000,
+    });
   });
 });

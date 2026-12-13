@@ -2,9 +2,10 @@
 
 import { Loader2, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { AuthAlert, AuthField } from "@/components/auth/auth-field";
+import { useQueryParams } from "@/hooks/useQueryParams";
 import { registerAction } from "@/server/services/auth-actions";
 import { cn } from "@/shared/utils";
 
@@ -15,9 +16,9 @@ const roleOptions: { value: Role; label: string; hint: string }[] = [
   { value: "MAHASISWA", label: "Mahasiswa", hint: "Bergabung ke kelas dan mengumpulkan tugas" },
 ];
 
-function RegisterForm() {
+export default function RegisterPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = useQueryParams();
 
   const [role, setRole] = useState<Role>("DOSEN");
   const [name, setName] = useState("");
@@ -29,7 +30,7 @@ function RegisterForm() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const r = searchParams.get("role")?.toUpperCase();
+    const r = searchParams?.get("role")?.toUpperCase();
     if (r === "DOSEN" || r === "MAHASISWA") setRole(r);
   }, [searchParams]);
 
@@ -38,8 +39,8 @@ function RegisterForm() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    if (password.length < 6) {
-      setError("Kata sandi minimal 6 karakter.");
+    if (password.length < 8) {
+      setError("Kata sandi minimal 8 karakter.");
       return;
     }
     if (password !== confirmPassword) {
@@ -148,10 +149,10 @@ function RegisterForm() {
             type="password"
             autoComplete="new-password"
             required
-            minLength={6}
+            minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            hint="Minimal 6 karakter."
+            hint="Minimal 8 karakter."
             icon={<Lock size={17} />}
           />
           <AuthField
@@ -184,13 +185,5 @@ function RegisterForm() {
         </Link>
       </p>
     </div>
-  );
-}
-
-export default function RegisterPage() {
-  return (
-    <Suspense fallback={null}>
-      <RegisterForm />
-    </Suspense>
   );
 }

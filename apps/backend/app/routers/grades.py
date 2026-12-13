@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session, joinedload, load_only, selectinload
 
 from app.database import get_db
 from app.models.enums import Role
 from app.models.models import Assignment, Class, EvaluationRun, GradeRevision, Submission, SubmissionVersion, User
 from app.security.dependencies import get_current_user
+from app.routers.pagination import Page, apply_page, page_params
 
 grades_router = APIRouter(tags=["grades"])
 
@@ -54,18 +55,20 @@ def get_student_grades(
 
 @grades_router.get("/grading-hub")
 def get_grading_hub(
+    response: Response,
+    page: Page = Depends(page_params),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized")
 
-    submissions = (
+    query = (
         db.query(Submission)
         .join(Assignment, Assignment.id == Submission.assignmentId)
         .join(Class, Class.id == Assignment.classId)
         .filter(Class.dosenId == current_user.id)
-        .order_by(Submission.createdAt.desc())
+        .order_by(Submission.createdAt.desc(), Submission.id)
         # One query per relation instead of several per row, and only the columns this list shows:
         # no answer text, no raw model output.
         .options(
@@ -81,8 +84,8 @@ def get_grading_hub(
                 SubmissionVersion.submittedAt,
             ),
         )
-        .all()
     )
+    submissions = apply_page(query, page, response).all()
 
     rows = []
     for s in submissions:

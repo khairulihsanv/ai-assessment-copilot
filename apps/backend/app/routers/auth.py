@@ -7,11 +7,24 @@ from app.database import get_db
 from app.models.enums import Role
 from app.models.models import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.config import settings
 from app.security.dependencies import get_current_user, login_rate_limiter
+from app.security.rate_limit import rate_limit
 from app.security.passwords import hash_password, verify_password
 from app.security.tokens import create_access_token
 
 logger = logging.getLogger("auth")
+
+
+def _mask_email(email: str) -> str:
+    """b***@example.com: enough to spot abuse in logs without storing the address (SEC-12)."""
+    local, _, domain = (email or "").strip().partition("@")
+    return f"{local[:1]}***@{domain}" if domain else "***"
+
+
+def _secure_cookie() -> bool:
+    # The BFF sets the browser cookie itself; this one only matters for direct API clients.
+    return settings.ENVIRONMENT == "production"
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -39,7 +52,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         )
 
     if not user:
-        logger.info(f"Failed login attempt: account not found for email {req.email}")
+        logger.info("Failed login attempt: account not found for %s", _mask_email(req.email))
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email atau kata sandi tidak cocok. Silakan coba lagi.",
@@ -57,6 +70,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         "email": user.email,
         "name": user.name,
         "role": user.role.value if hasattr(user.role, "value") else str(user.role),
+        "tv": user.tokenVersion or 0,
     })
 
     # Set HttpOnly, Secure, SameSite cookie
@@ -64,7 +78,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         key="dexa_session",
         value=token,
         httponly=True,
-        secure=False,  # Can be True in production https
+        secure=_secure_cookie(),
         samesite="lax",
         max_age=12 * 3600,
         path="/",
@@ -84,7 +98,12 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
     )
 
 
-@auth_router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@auth_router.post(
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("register", max_requests=10, window_seconds=600, per="ip"))],
+)
 def register(req: RegisterRequest, response: Response, db: Session = Depends(get_db)):
     clean_email = req.email.lower().strip()
 
@@ -128,13 +147,14 @@ def register(req: RegisterRequest, response: Response, db: Session = Depends(get
         "email": new_user.email,
         "name": new_user.name,
         "role": new_user.role.value if hasattr(new_user.role, "value") else str(new_user.role),
+        "tv": new_user.tokenVersion or 0,
     })
 
     response.set_cookie(
         key="dexa_session",
         value=token,
         httponly=True,
-        secure=False,
+        secure=_secure_cookie(),
         samesite="lax",
         max_age=12 * 3600,
         path="/",
@@ -167,6 +187,9 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 
 @auth_router.post("/logout")
-def logout(response: Response):
+def logout(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """End every session of this user: tokens signed before now stop working (SEC-09)."""
+    current_user.tokenVersion = (current_user.tokenVersion or 0) + 1  # type: ignore[assignment]
+    db.commit()
     response.delete_cookie(key="dexa_session", path="/")
     return {"success": True, "message": "Berhasil logout"}

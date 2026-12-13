@@ -15,8 +15,8 @@ export async function POST(
   }
 
   const { submissionId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
-  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${submissionId}/grade/cancel`, {
+  const token = signInternalToken(session.user);
+  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/grade/cancel`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
   });

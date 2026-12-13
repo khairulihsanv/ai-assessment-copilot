@@ -1,9 +1,9 @@
-import random
-import string
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models.enums import AssignmentStatus, ClassRole, Role
@@ -13,6 +13,7 @@ from app.models.models import (
     Enrollment,
     Rubric,
     Submission,
+    SubmissionVersion,
     User,
 )
 from app.schemas.class_schemas import (
@@ -21,13 +22,19 @@ from app.schemas.class_schemas import (
     UpdateClassSchema,
 )
 from app.security.dependencies import get_current_user
+from app.security.rate_limit import rate_limit
 
 classes_router = APIRouter(prefix="/classes", tags=["classes"])
 
 
+ENROLLMENT_KEY_LENGTH = 8
+# No 0/O or 1/I: the code is read aloud and typed from a projector.
+ENROLLMENT_KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
 def generate_enrollment_key() -> str:
-    chars = string.ascii_uppercase + string.digits
-    return "".join(random.choices(chars, k=6))
+    """Cryptographically random class code (SEC-05). 32^8 ≈ 1.1e12 codes; joining is also rate-limited."""
+    return "".join(secrets.choice(ENROLLMENT_KEY_ALPHABET) for _ in range(ENROLLMENT_KEY_LENGTH))
 
 
 @classes_router.get("")
@@ -118,7 +125,7 @@ def create_class(
     }
 
 
-@classes_router.post("/join", status_code=status.HTTP_201_CREATED)
+@classes_router.post("/join", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("join-class", max_requests=10, window_seconds=600))])
 def join_class(
     req: JoinClassSchema,
     current_user: User = Depends(get_current_user),
@@ -192,6 +199,7 @@ def get_class_detail(
     # Enrollments
     enrollment_list = (
         db.query(Enrollment)
+        .options(selectinload(Enrollment.user))
         .filter(Enrollment.classId == class_id)
         .order_by(Enrollment.joinedAt.asc())
         .all()
@@ -220,12 +228,37 @@ def get_class_detail(
         assign_query = assign_query.filter(Assignment.status != AssignmentStatus.DRAFT)
     assignments = assign_query.order_by(Assignment.dueDate.asc()).all()
 
+    # One query each for submissions, their grades and their versions, and the counts (not per task).
+    assignment_ids = [a.id for a in assignments]
+    sub_query = (
+        db.query(Submission)
+        .options(
+            selectinload(Submission.grades),
+            selectinload(Submission.versions).load_only(
+                SubmissionVersion.id,
+                SubmissionVersion.submissionId,
+                SubmissionVersion.versionNumber,
+                SubmissionVersion.type,
+                SubmissionVersion.submittedAt,
+            ),
+        )
+        .filter(Submission.assignmentId.in_(assignment_ids))
+    )
+    if not is_privileged:
+        sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
+    subs_by_assignment: dict[str, list[Submission]] = {}
+    for s in sub_query.all():
+        subs_by_assignment.setdefault(s.assignmentId, []).append(s)
+    counts = dict(
+        db.query(Submission.assignmentId, func.count(Submission.id))
+        .filter(Submission.assignmentId.in_(assignment_ids))
+        .group_by(Submission.assignmentId)
+        .all()
+    ) if assignment_ids else {}
+
     assignments_data = []
     for a in assignments:
-        sub_query = db.query(Submission).filter(Submission.assignmentId == a.id)
-        if not is_privileged:
-            sub_query = sub_query.filter(Submission.mahasiswaId == current_user.id)
-        subs = sub_query.all()
+        subs = subs_by_assignment.get(a.id, [])
 
         subs_data = []
         for s in subs:
@@ -264,7 +297,7 @@ def get_class_detail(
                 ],
             })
 
-        sub_count = db.query(Submission).filter(Submission.assignmentId == a.id).count()
+        sub_count = counts.get(a.id, 0)
 
         assignments_data.append({
             "id": a.id,
@@ -283,6 +316,7 @@ def get_class_detail(
     # Rubrics
     rubrics = (
         db.query(Rubric)
+        .options(selectinload(Rubric.criteria), selectinload(Rubric.assignments).load_only(Assignment.id, Assignment.rubricId))
         .filter(Rubric.classId == class_id)
         .order_by(Rubric.createdAt.desc())
         .all()

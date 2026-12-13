@@ -10,6 +10,8 @@ export interface SessionUser {
   email: string;
   role: Role;
   avatarUrl?: string | null;
+  /** Token version from the backend; logout raises it there and older tokens stop working. */
+  tv?: number;
 }
 
 export interface Session {
@@ -55,7 +57,12 @@ export async function auth(): Promise<Session | null> {
       role?: Role;
       avatarUrl?: string;
       exp?: number;
+      tv?: number;
+      scope?: string;
     };
+
+    // Upload tickets are signed with the same secret but are not sessions.
+    if (decoded.scope !== undefined) return null;
 
     const userId = decoded.sub || decoded.id;
     if (!userId) return null;
@@ -71,6 +78,7 @@ export async function auth(): Promise<Session | null> {
         email: decoded.email || "",
         role: decoded.role || "MAHASISWA",
         avatarUrl: decoded.avatarUrl || null,
+        tv: typeof decoded.tv === "number" ? decoded.tv : 0,
       },
     };
   } catch {

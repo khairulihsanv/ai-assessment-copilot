@@ -11,9 +11,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   }
 
   const { id } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/document-versions/${id}/download`, {
+  const res = await forwardToBackend(`${BACKEND_URL}/document-versions/${encodeURIComponent(id)}/download`, {
     headers: { Authorization: `Bearer ${token}` },
   });
 

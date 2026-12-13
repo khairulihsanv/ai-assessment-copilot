@@ -68,4 +68,56 @@ test.describe("E2E Pemeriksaan UI Responsif & Tampilan (Desktop & Mobile)", () =
       expect(hasHorizontalOverflow).toBe(false);
     }
   });
+
+  test("4. Lebar ponsel 360 dan 390 px: halaman utama dosen dan mahasiswa tanpa overflow", async ({
+    browser,
+  }, testInfo) => {
+    // Satu kali cukup: lebar diatur sendiri di sini, jadi proyek mobile tidak perlu mengulang login.
+    test.skip(testInfo.project.name !== "Desktop Chrome", "lebar diatur di dalam tes");
+
+    const overflowing: string[] = [];
+    const check = async (page: import("@playwright/test").Page, path: string, width: number) => {
+      await page.goto(path);
+      await expect(page.locator("h1:visible, h2:visible").first()).toBeVisible();
+      const extra = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      if (extra > 0) overflowing.push(`${width}px ${path} (+${extra}px)`);
+    };
+
+    const accounts = [
+      { email: "dosen_a@test.local", paths: ["/dashboard", "/classes", "/grading"] },
+      { email: "mhs_a@test.local", paths: ["/dashboard", "/classes", "/grades"] },
+    ];
+    for (const { email, paths } of accounts) {
+      const context = await browser.newContext({
+        viewport: { width: 360, height: 740 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      const page = await context.newPage();
+      for (const width of [360, 390]) {
+        await page.setViewportSize({ width, height: 740 });
+        if (width === 360) {
+          await check(page, "/login", width);
+          await check(page, "/register", width);
+          await page.goto("/login");
+          await page.fill("#email", email);
+          await page.fill("#password", FIXTURE_PASSWORD);
+          await page.click("button[type='submit']");
+          await expect(page).toHaveURL(/\/dashboard/);
+        }
+        for (const path of paths) await check(page, path, width);
+        if (email.startsWith("mhs")) {
+          await page.goto("/classes");
+          const classLink = page.locator("a[href^='/classes/']").first();
+          await expect(classLink).toBeVisible();
+          const href = await classLink.getAttribute("href");
+          if (href) await check(page, href, width);
+        }
+      }
+      await context.close();
+    }
+    expect(overflowing).toEqual([]);
+  });
 });

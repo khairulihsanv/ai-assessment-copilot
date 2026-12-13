@@ -153,6 +153,9 @@ def get_rubric_detail(
         .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
         .first()
     )
+    if not is_dosen and not enrollment:
+        # Only the lecturer and members of the class may see its rubrics (found by the Session 5 access matrix).
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rubrik tidak ditemukan")
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_privileged = is_dosen or is_assistant
 

@@ -11,7 +11,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const token = signInternalToken({ id: session.user.id, role: session.user.role });
+    const token = signInternalToken(session.user);
     const contentType = request.headers.get("content-type") || "";
     const body = await request.arrayBuffer();
 

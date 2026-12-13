@@ -16,13 +16,25 @@ paths = [
   '''^lib/db/prisma\.ts$''',
 ]
 
-# Dua temuan palsu (false positive) di berkas tes: string rekaan seperti "KUNCI_RAHASIA_DOSEN_12345"
-# dan nilai contoh untuk memeriksa bahwa jawaban mahasiswa tidak masuk log. Bukan kredensial nyata.
-# Dibatasi pada aturan generic-api-key dan dua berkas tes ini saja.
+# Temuan palsu (false positive) di berkas tes: string rekaan seperti "KUNCI_RAHASIA_DOSEN_12345",
+# nilai contoh untuk memeriksa bahwa jawaban mahasiswa tidak masuk log, dan secret yang sengaja
+# salah untuk menguji penolakan token (test_security_session5). Bukan kredensial nyata.
+# Dibatasi pada aturan generic-api-key dan berkas tes ini saja.
 [[allowlists]]
 description = "Data rekaan di tes backend"
 targetRules = ["generic-api-key"]
 paths = [
   '''^apps/backend/tests/test_access_control\.py$''',
   '''^apps/backend/tests/test_production_readiness\.py$''',
+  '''^apps/backend/tests/test_security_session5\.py$''',
+]
+
+# Alfabet kunci pendaftaran kelas (huruf dan angka tanpa yang mirip, mis. O/0, I/1). Ini daftar karakter
+# publik, bukan secret. Dibatasi pada baris konstanta ini saja, bukan seluruh berkas.
+[[allowlists]]
+description = "Alfabet kunci pendaftaran kelas"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = [
+  '''ENROLLMENT_KEY_ALPHABET = "[A-Z0-9]+"\s*$''',
 ]

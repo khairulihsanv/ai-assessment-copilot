@@ -60,7 +60,7 @@ test.describe
 
       // 5. Dosen Membuat Rubrik 1 melalui UI (/classes/[classId]/rubrics)
       await page.goto(`/classes/${createdClassId}/rubrics`);
-      await expect(page.locator("h1")).toContainText("Rubrik Penilaian Berbasis AI");
+      await expect(page.locator("h1")).toContainText("Rubrik penilaian");
 
       const buatRubrikBtn = page.locator("button:has-text('Buat Rubrik Baru')").first();
       await buatRubrikBtn.click();
@@ -169,10 +169,7 @@ test.describe
       await expect(page.locator("h1")).toContainText(createdAssignmentTitle);
 
       // 4. Pilih Tab Tulis Esai / Teks
-      const textTabBtn = page.locator("button:has-text('Tulis Esai / Teks')");
-      if (await textTabBtn.isVisible()) {
-        await textTabBtn.click();
-      }
+      await page.getByRole("button", { name: "Tulis jawaban" }).click();
 
       const answerContent =
         "Algoritma Raft mencapai konsensus melalui 3 status: Follower, Candidate, dan Leader. Pemilihan leader terjadi ketika follower mengalami election timeout.";
@@ -195,10 +192,7 @@ test.describe
       // 7. Kumpulkan Jawaban untuk Tugas 2 (Rubrik Coding / Berbeda)
       await page.goto(`/classes/${createdClassId}/assignments/${createdAssignmentId2}`);
       await expect(page.locator("h1")).toContainText(createdAssignmentTitle2);
-      const textTabBtn2 = page.locator("button:has-text('Tulis Esai / Teks')");
-      if (await textTabBtn2.isVisible()) {
-        await textTabBtn2.click();
-      }
+      await page.getByRole("button", { name: "Tulis jawaban" }).click();
       await page.fill(
         "#answerText",
         "Sharding key ditentukan berdasarkan hash mod shard count dengan failover otomatis.",
@@ -240,7 +234,7 @@ test.describe
       await expect(dosenPage.locator("text=Mahasiswa B Santoso")).toBeVisible({ timeout: 10000 });
 
       // Dosen Klik "Koreksi AI" / Review Jawaban Mahasiswa
-      const reviewBtn = dosenPage.locator("a:has-text('Koreksi AI')").first();
+      const reviewBtn = dosenPage.locator("a[href*='/submissions/']").first();
       await reviewBtn.click();
       await expect(dosenPage).toHaveURL(/\/submissions\/[a-zA-Z0-9]+/, { timeout: 10000 });
 
@@ -348,11 +342,8 @@ test.describe
       await expect(taskLink).toBeVisible({ timeout: 10000 });
       await taskLink.click();
 
-      // 3. Pastikan tab Upload Dokumen aktif
-      const fileTabBtn = studentPage.locator("button:has-text('Upload Dokumen')").first();
-      if (await fileTabBtn.isVisible()) {
-        await fileTabBtn.click();
-      }
+      // 3. Pastikan tab Unggah dokumen aktif
+      await studentPage.getByRole("button", { name: "Unggah dokumen" }).click();
 
       // 4. Siapkan file PDF valid dan unggah melalui input file
       const pdfText =
@@ -401,7 +392,7 @@ test.describe
       // Dosen klik Review / Koreksi AI untuk Mahasiswa A
       await expect(dosenPage.locator("text=Mahasiswa A Pratama")).toBeVisible({ timeout: 10000 });
       const mhsARow = dosenPage.locator("tr, div").filter({ hasText: "Mahasiswa A Pratama" });
-      const reviewMhsABtn = mhsARow.locator("a:has-text('Koreksi AI')").first();
+      const reviewMhsABtn = mhsARow.locator("a[href*='/submissions/']").first();
       await reviewMhsABtn.click();
       await expect(dosenPage).toHaveURL(/\/submissions\/[a-zA-Z0-9]+/, { timeout: 10000 });
 

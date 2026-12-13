@@ -14,10 +14,10 @@ export async function GET(
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}`,
     {
       headers: { Authorization: `Bearer ${token}` },
     },
@@ -43,10 +43,10 @@ export async function DELETE(
   }
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}`,
     {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
@@ -73,11 +73,11 @@ export async function PATCH(
   }
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
   const body = await request.text();
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}`,
     {
       method: "PATCH",
       headers: {

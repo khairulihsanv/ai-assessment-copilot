@@ -16,7 +16,7 @@ export async function getSessionToken(): Promise<string | undefined> {
  * Signs a valid internal JWT token for backend authentication from server-side handlers
  * or when proxying with an authenticated session.
  */
-export function signInternalToken(user?: { id?: string; role?: string }): string {
+export function signInternalToken(user?: { id?: string; role?: string; tv?: number }): string {
   if (!user || !user.id) return "";
   // INTERNAL_API_SECRET → SECRET_KEY → AUTH_SECRET → NEXTAUTH_SECRET (see resolveAuthSecret)
   const secret = resolveAuthSecret();
@@ -31,6 +31,8 @@ export function signInternalToken(user?: { id?: string; role?: string }): string
       sub: String(user.id),
       id: String(user.id),
       role: user.role,
+      // Carries the session's token version so the backend can refuse it after logout.
+      tv: user.tv ?? 0,
       iat: now,
       exp: now + 3600,
       iss: "dexa-backend",
@@ -57,7 +59,7 @@ export type UploadPurpose = "submission" | "scan-page" | "reference-document";
  * and refuses it everywhere else.
  */
 export function signUploadTicket(
-  user: { id: string; role?: string },
+  user: { id: string; role?: string; tv?: number },
   path: string,
   purpose: UploadPurpose,
 ): string {
@@ -73,6 +75,7 @@ export function signUploadTicket(
       sub: String(user.id),
       id: String(user.id),
       role: user.role,
+      tv: user.tv ?? 0,
       scope: "upload",
       purpose,
       path,

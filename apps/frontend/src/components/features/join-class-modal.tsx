@@ -95,7 +95,7 @@ export function JoinClassModal({ onSuccess, trigger }: JoinClassModalProps) {
               <Label htmlFor="keyInput">Kode Kelas (6-8 Karakter)</Label>
               <Input
                 id="keyInput"
-                placeholder="cth. 7G9K2M"
+                placeholder="cth. 7G9K2M4P"
                 value={enrollmentKey}
                 onChange={(e) => setEnrollmentKey(e.target.value.toUpperCase())}
                 className="font-mono text-center text-lg tracking-widest uppercase font-bold"

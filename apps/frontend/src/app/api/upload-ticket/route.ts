@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   }
 
   const path = rule.path(classId, assignmentId);
-  const token = signUploadTicket({ id: session.user.id, role: session.user.role }, path, purpose);
+  const token = signUploadTicket(session.user, path, purpose);
   return NextResponse.json(
     { url: `${BACKEND_PUBLIC_URL}${path}`, token, expiresIn: UPLOAD_TICKET_SECONDS },
     { headers: { "Cache-Control": "no-store" } },
