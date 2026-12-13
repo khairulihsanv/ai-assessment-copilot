@@ -12,12 +12,12 @@ export async function POST(
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
   const contentType = request.headers.get("content-type") || "";
   const body = await request.arrayBuffer();
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}/reference-documents`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}/reference-documents`,
     {
       method: "POST",
       headers: {

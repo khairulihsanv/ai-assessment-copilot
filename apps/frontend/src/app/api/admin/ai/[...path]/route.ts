@@ -27,7 +27,7 @@ async function relay(request: Request, params: Promise<{ path: string[] }>) {
 
   const search = new URL(request.url).search;
   const hasBody = request.method === "PUT";
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
   const res = await forwardToBackend(`${BACKEND_URL}/admin/ai/${path}${search}`, {
     method: request.method,
     headers: {

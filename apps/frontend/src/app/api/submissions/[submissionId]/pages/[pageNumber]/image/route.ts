@@ -14,10 +14,10 @@ export async function GET(
   }
 
   const { submissionId, pageNumber } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/submissions/${submissionId}/pages/${pageNumber}/image${new URL(request.url).search}`,
+    `${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/pages/${encodeURIComponent(pageNumber)}/image${new URL(request.url).search}`,
     {
       headers: { Authorization: `Bearer ${token}` },
     },

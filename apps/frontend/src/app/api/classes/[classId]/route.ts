@@ -13,9 +13,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cla
   }
 
   const { classId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${classId}`, {
+  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
 
@@ -39,10 +39,10 @@ export async function PATCH(
   }
 
   const { classId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
   const body = await request.text();
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${classId}`, {
+  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -71,9 +71,9 @@ export async function DELETE(
   }
 
   const { classId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${classId}`, {
+  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });

@@ -38,8 +38,8 @@ function RegisterForm() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    if (password.length < 6) {
-      setError("Kata sandi minimal 6 karakter.");
+    if (password.length < 8) {
+      setError("Kata sandi minimal 8 karakter.");
       return;
     }
     if (password !== confirmPassword) {
@@ -148,10 +148,10 @@ function RegisterForm() {
             type="password"
             autoComplete="new-password"
             required
-            minLength={6}
+            minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            hint="Minimal 6 karakter."
+            hint="Minimal 8 karakter."
             icon={<Lock size={17} />}
           />
           <AuthField

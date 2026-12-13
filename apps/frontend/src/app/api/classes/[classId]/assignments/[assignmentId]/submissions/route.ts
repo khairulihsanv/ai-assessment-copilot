@@ -14,10 +14,10 @@ export async function GET(
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}/submissions`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}/submissions`,
     {
       headers: { Authorization: `Bearer ${token}` },
     },
@@ -46,14 +46,14 @@ export async function POST(
   }
 
   const { classId, assignmentId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
   // Forward everything: body, content-type
   const contentType = request.headers.get("content-type") || "";
   const body = await request.arrayBuffer();
 
   const res = await forwardToBackend(
-    `${BACKEND_URL}/classes/${classId}/assignments/${assignmentId}/submissions`,
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}/submissions`,
     {
       method: "POST",
       headers: {

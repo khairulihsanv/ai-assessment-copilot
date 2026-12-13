@@ -17,9 +17,9 @@ export async function GET(
   const { submissionId } = await params;
   const versionId = new URL(request.url).searchParams.get("versionId");
   const query = versionId ? `?versionId=${encodeURIComponent(versionId)}` : "";
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${submissionId}/file${query}`, {
+  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/file${query}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {

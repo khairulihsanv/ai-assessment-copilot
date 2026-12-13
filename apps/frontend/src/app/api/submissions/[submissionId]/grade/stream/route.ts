@@ -18,11 +18,11 @@ export async function GET(
   }
 
   const { submissionId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
 
   const { search } = new URL(request.url);
   const res = await forwardToBackend(
-    `${BACKEND_URL}/submissions/${submissionId}/grade/stream${search}`,
+    `${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/grade/stream${search}`,
     {
       headers: {
         Authorization: `Bearer ${token}`,

@@ -18,10 +18,10 @@ export async function POST(
   }
 
   const { submissionId } = await params;
-  const token = signInternalToken({ id: session.user.id, role: session.user.role });
+  const token = signInternalToken(session.user);
   const body = await request.text();
 
-  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${submissionId}/finalize`, {
+  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/finalize`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
