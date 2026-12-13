@@ -14,6 +14,8 @@ node_modules/
 /coverage
 /test-results/
 /playwright-report/
+/blob-report/
+/playwright/.cache/
 
 # next.js
 .next/
@@ -55,6 +57,8 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/
 .venv/
 venv/
 ENV/
@@ -62,13 +66,16 @@ ENV/
 # backups & temporary scratch
 scratch/
 backups/
-storage/
+# Uploaded files (data, not code). Anchored: a bare "storage/" also hid source folders such as
+# apps/frontend/src/server/storage/, so edits there never showed up in git status.
 /storage/
 apps/backend/storage/
+apps/frontend/storage/
 *.db
 *.sqlite
 *.sqlite3
 cookie.txt
+*.log
 apps/frontend/CLAUDE.md
 apps/frontend/AGENTS.md
 

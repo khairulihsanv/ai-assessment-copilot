@@ -15,6 +15,12 @@ tests/
 scripts/
 docs/
 backups/
+scratch/
+prisma/
+storage/
+**/*.log
+**/.DS_Store
+**/*.tsbuildinfo
 # The old TypeScript backend only needs its manifest for the npm workspace install.
 apps/backend/**
 !apps/backend/package.json
