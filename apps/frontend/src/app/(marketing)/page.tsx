@@ -97,6 +97,24 @@ const FEATURES = [
   },
 ];
 
+/** Counts from 0 up to `target` in 900 ms once `run` turns true; only this number re-renders. */
+function ScoreCounter({ run, target }: { run: boolean; target: number }) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!run) return;
+    const start = performance.now();
+    let rafId = 0;
+    const frame = (now: number) => {
+      const progress = Math.min((now - start) / 900, 1);
+      setValue(Math.round((1 - (1 - progress) ** 3) * target));
+      if (progress < 1) rafId = requestAnimationFrame(frame);
+    };
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, [run, target]);
+  return <>{value}</>;
+}
+
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState<"dosen" | "mhs" | null>(null);
@@ -125,7 +143,6 @@ export default function LandingPage() {
   const [heroInView, setHeroInView] = useState(true);
   const [workflowInView, setWorkflowInView] = useState(true);
   const [mockupAnimated, setMockupAnimated] = useState(false);
-  const [mockupScore, setMockupScore] = useState(0);
   const [wfProgress, setWfProgress] = useState(0);
 
   // ─── BUG 2: Reload & fresh visit always open at top with Home active ───
@@ -489,24 +506,9 @@ export default function LandingPage() {
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
+            // The count-up itself runs in <ScoreCounter>, so it re-renders one number, not the page.
             setMockupAnimated(true);
             observer.disconnect();
-
-            // Count from 0 to 85 over 900ms
-            const start = performance.now();
-            const duration = 900;
-            const target = 85;
-
-            const frame = (now: number) => {
-              const elapsed = now - start;
-              const progress = Math.min(elapsed / duration, 1);
-              const ease = 1 - (1 - progress) ** 3;
-              setMockupScore(Math.round(ease * target));
-              if (progress < 1) {
-                requestAnimationFrame(frame);
-              }
-            };
-            requestAnimationFrame(frame);
             break;
           }
         }
@@ -530,7 +532,8 @@ export default function LandingPage() {
           const rect = wfEl.getBoundingClientRect();
           const winH = window.innerHeight;
           const progress = Math.min(Math.max((winH * 0.75 - rect.top) / (rect.height * 0.7), 0), 1);
-          setWfProgress(progress);
+          // Whole percents: the page re-renders only when the drawn line visibly moves.
+          setWfProgress(Math.round(progress * 100) / 100);
           rafId = 0;
         });
       }
@@ -905,7 +908,7 @@ export default function LandingPage() {
                         Skor Rekomendasi
                       </span>
                       <span className="lp-score-val lp-tnum">
-                        {mockupScore}
+                        <ScoreCounter run={mockupAnimated} target={85} />
                         <small>/100</small>
                       </span>
                     </div>

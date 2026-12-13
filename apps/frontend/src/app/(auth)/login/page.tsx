@@ -2,9 +2,9 @@
 
 import { Loader2, Lock, Mail } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthAlert, AuthField } from "@/components/auth/auth-field";
+import { useQueryParams } from "@/hooks/useQueryParams";
 import { getErrorMessage } from "@/shared/utils/api-error";
 
 const DEMO = {
@@ -12,10 +12,10 @@ const DEMO = {
   MAHASISWA: { email: "mahasiswa.demo@example.com", password: "Mhs@12345" },
 } as const;
 
-function LoginForm() {
-  const searchParams = useSearchParams();
-  const registered = searchParams.get("registered") === "true";
-  const sessionEnded = searchParams.get("reason") === "session_ended";
+export default function LoginPage() {
+  const searchParams = useQueryParams();
+  const registered = searchParams?.get("registered") === "true";
+  const sessionEnded = searchParams?.get("reason") === "session_ended";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,6 +24,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (!searchParams) return;
     if (searchParams.get("error"))
       setError("Email atau kata sandi tidak cocok. Silakan periksa kembali.");
     const emailParam = searchParams.get("email");
@@ -61,7 +62,7 @@ function LoginForm() {
       else localStorage.removeItem("dexa_remember_me");
       sessionStorage.setItem("dexa_session_active", "1");
 
-      const callbackUrl = searchParams.get("callbackUrl");
+      const callbackUrl = new URLSearchParams(window.location.search).get("callbackUrl");
       const safe =
         callbackUrl &&
         callbackUrl.startsWith("/") &&
@@ -178,13 +179,5 @@ function LoginForm() {
         </Link>
       </p>
     </div>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <Suspense fallback={null}>
-      <LoginForm />
-    </Suspense>
   );
 }
