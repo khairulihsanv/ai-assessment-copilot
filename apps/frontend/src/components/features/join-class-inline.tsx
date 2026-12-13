@@ -34,30 +34,38 @@ export function JoinClassInline() {
   };
 
   return (
-    <div className="mt-4">
-      <form onSubmit={submit} className="flex gap-1.5 rounded-full bg-muted p-1.5">
-        <label htmlFor="join-class-code" className="sr-only">
-          Kode kelas
+    <div>
+      <form onSubmit={submit} className="flex flex-col gap-1.5">
+        <label htmlFor="join-class-code" className="text-small font-semibold text-foreground">
+          Gabung kelas baru
         </label>
-        <input
-          id="join-class-code"
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          placeholder="Kode kelas baru"
-          autoComplete="off"
-          className="min-h-11 min-w-0 flex-1 rounded-full bg-transparent px-3.5 text-sm font-semibold placeholder:text-muted-foreground"
-        />
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-extrabold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-        >
-          {loading && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
-          Gabung
-        </button>
+        <div className="flex gap-2">
+          <input
+            id="join-class-code"
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+            placeholder="Kode dari dosen"
+            autoComplete="off"
+            aria-describedby={error ? "join-class-error" : undefined}
+            aria-invalid={error ? true : undefined}
+            className="min-h-10 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-body uppercase placeholder:normal-case placeholder:text-muted-foreground pointer-coarse:min-h-11"
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md bg-primary px-4 text-body font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 pointer-coarse:min-h-11"
+          >
+            {loading && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
+            Gabung
+          </button>
+        </div>
       </form>
       {error && (
-        <p role="alert" className="mt-2 text-left text-xs font-semibold text-danger-fg">
+        <p
+          id="join-class-error"
+          role="alert"
+          className="mt-2 text-small font-medium text-danger-fg"
+        >
           {error}
         </p>
       )}
