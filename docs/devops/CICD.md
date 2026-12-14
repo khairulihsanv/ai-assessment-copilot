@@ -40,12 +40,12 @@ Perilaku penting:
 
 ### Pengecualian gitleaks (SEC-01)
 
-`.gitleaks.toml` mengecualikan dua berkas (`scratch/test-speed.js`, `lib/db/prisma.ts`) karena kata sandi
-database Neon lama masih ada di repo publik ini (temuan SEC-01 di `docs/audit/INITIAL_AUDIT.md`).
-Pengecualian ini **bukan tanda aman**. Ia hanya mencegah CI merah sampai pemilik:
-1. mereset kata sandi database Neon, dan
-2. berkas itu dihapus dari tracking (Sesi 5).
-Setelah itu hapus blok `[[allowlists]]`. History git tetap memuat nilai lama, jadi reset kata sandi wajib.
+`.gitleaks.toml` mengecualikan dua path (`scratch/test-speed.js`, `lib/db/prisma.ts`) karena kata sandi
+database Neon lama ada di history git repo publik ini (temuan SEC-01). Pemilik mereset kata sandi itu
+pada 14 Desember 2026, sehingga nilai di history sudah tidak berlaku. Kedua berkas sudah tidak ada di tree.
+Pengecualian **tetap dipertahankan**: CI memindai seluruh history, dan history tidak boleh ditulis ulang,
+jadi tanpa blok ini job gitleaks akan selalu gagal. Blok ini hanya mencakup dua path itu; kredensial
+baru di path lain tetap membuat CI merah.
 
 ### Status verifikasi CI
 

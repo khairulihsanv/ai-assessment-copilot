@@ -4,13 +4,13 @@ title = "Dexa Assessment"
 [extend]
 useDefault = true
 
-# Pengecualian SATU temuan yang sudah diketahui: SEC-01 di docs/audit/INITIAL_AUDIT.md.
-# Kata sandi database Neon lama masih ada di history dan di scratch/test-speed.js (repo publik).
-# Pengecualian ini hanya supaya CI tidak merah selama pemilik belum mereset kata sandi itu.
-# Bukan tanda bahwa aman. HAPUS blok ini setelah (1) kata sandi direset dan (2) scratch/ dihapus
-# dari tracking di Sesi 5.
+# SEC-01 (docs/security/SECURITY_AUDIT.md): kata sandi database Neon lama ada di history git
+# (scratch/test-speed.js, lib/db/prisma.ts). Pemilik mereset kata sandi itu pada 14 Desember 2026,
+# jadi nilai di history sudah tidak berlaku. History tidak ditulis ulang (aturan repo), dan CI
+# memindai SELURUH history, sehingga pengecualian ini tetap diperlukan. Jangan dihapus.
+# Jangan menambah path baru ke blok ini: kredensial baru di path lain harus tetap membuat CI merah.
 [[allowlists]]
-description = "SEC-01: kredensial Neon lama (menunggu reset oleh pemilik)"
+description = "SEC-01: kredensial Neon lama di history, sudah direset 14 Des 2026"
 paths = [
   '''^scratch/test-speed\.js$''',
   '''^lib/db/prisma\.ts$''',
