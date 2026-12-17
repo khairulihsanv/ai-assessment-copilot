@@ -675,6 +675,68 @@ def merge_pass(previous: dict[str, Any], update: dict[str, Any]) -> tuple[dict[s
 # ---------------------------------------------------------------------------
 
 
+def _draft_for_followup(response: dict[str, Any], anonymize_names: list[str | None] | None) -> dict[str, Any]:
+    """The draft so far, as a later pass sees it. Quotes are anonymized when names are given."""
+    return {
+        pc["criterionId"]: {
+            "score": pc["score"],
+            "confidence": pc["confidence"],
+            "reasoning": pc["reasoning"],
+            "quotes": [
+                anonymize_text(ev["quote"], anonymize_names, offset=ev["start"])
+                if anonymize_names is not None
+                else ev["quote"]
+                for ev in pc["evidence"]
+            ],
+        }
+        for pc in response["perCriterion"]
+    }
+
+
+def _merge_followup(
+    response: dict[str, Any],
+    update: dict[str, Any],
+    skipped: set[str],
+    feedback_source: str,
+    criteria: list[dict[str, Any]],
+    max_score: float,
+) -> tuple[dict[str, Any], str]:
+    """Fold a later pass into the draft. Criteria the pass left out keep their earlier result."""
+    merged_items: list[dict[str, Any]] = []
+    any_raised = False
+    for prev, new in zip(response["perCriterion"], update["perCriterion"], strict=True):
+        if prev["criterionId"] in skipped:
+            merged_items.append(prev)
+            continue
+        merged, raised = merge_pass(prev, new)
+        any_raised = any_raised or raised
+        merged_items.append(merged)
+    if any_raised and update["suggestedFeedback"]:
+        feedback_source = update["suggestedFeedback"]
+    merged_response = {
+        "perCriterion": merged_items,
+        "suggestedTotalScore": weighted_total(merged_items, criteria, max_score),
+        "suggestedFeedback": feedback_source,
+    }
+    return merged_response, feedback_source
+
+
+def _flag_for_review(per_criterion: list[dict[str, Any]], manipulation: bool, condensed_criteria: set[str]) -> None:
+    """Mark criteria the lecturer must check by hand, with the reason in front of the reasoning."""
+    for pc in per_criterion:
+        notes = [
+            n
+            for n, on in (
+                (MANIPULATION_NOTE, manipulation),
+                (CONDENSED_NOTE, pc["criterionId"] in condensed_criteria),
+            )
+            if on
+        ]
+        if notes:
+            pc["needsReview"] = True
+            pc["reasoning"] = " ".join([*notes, pc["reasoning"]]).strip()
+
+
 async def evaluate_submission(
     assignment_title: str,
     assignment_instructions: str,
@@ -784,18 +846,7 @@ async def evaluate_submission(
 
     while len(sent_ids) < len(all_prompt_passages) and read_passes < max(1, settings.LLM_MAX_READ_PASSES):
         remaining = [p for p in all_prompt_passages if p["id"] not in sent_ids]
-        draft = {
-            pc["criterionId"]: {
-                "score": pc["score"],
-                "confidence": pc["confidence"],
-                "reasoning": pc["reasoning"],
-                "quotes": [
-                    anonymize_text(ev["quote"], names, offset=ev["start"]) if anonymize else ev["quote"]
-                    for ev in pc["evidence"]
-                ],
-            }
-            for pc in response["perCriterion"]
-        }
+        draft = _draft_for_followup(response, names if anonymize else None)
         pass_number = read_passes + 1
 
         def render_followup(selected: list[dict[str, Any]], draft: dict[str, Any] = draft, n: int = pass_number) -> str:
@@ -839,42 +890,16 @@ async def evaluate_submission(
 
         update, update_stats = apply_guards(pass_result.content, criteria, text, passages, assignment_max_score)
         stats["unverifiedQuotesDropped"] += update_stats["unverifiedQuotesDropped"]
-        skipped = set(update_stats["missingCriteria"])
-        merged_items: list[dict[str, Any]] = []
-        any_raised = False
-        for prev, new in zip(response["perCriterion"], update["perCriterion"], strict=True):
-            if prev["criterionId"] in skipped:
-                merged_items.append(prev)
-                continue
-            merged, raised = merge_pass(prev, new)
-            any_raised = any_raised or raised
-            merged_items.append(merged)
-        if any_raised and update["suggestedFeedback"]:
-            feedback_source = update["suggestedFeedback"]
-        response = {
-            "perCriterion": merged_items,
-            "suggestedTotalScore": weighted_total(merged_items, criteria, assignment_max_score),
-            "suggestedFeedback": feedback_source,
-        }
+        response, feedback_source = _merge_followup(
+            response, update, set(update_stats["missingCriteria"]), feedback_source, criteria, assignment_max_score
+        )
 
     # A criterion needs a manual look only when passages ranked for it were never read.
     condensed_criteria = {
         cid for cid, ranked in by_criterion.items() if any(r["passageId"] not in sent_ids for r in ranked)
     }
     condensed = len(sent_ids) < len(all_prompt_passages)
-
-    for pc in response["perCriterion"]:
-        notes = [
-            n
-            for n, on in (
-                (MANIPULATION_NOTE, bool(manipulation)),
-                (CONDENSED_NOTE, pc["criterionId"] in condensed_criteria),
-            )
-            if on
-        ]
-        if notes:
-            pc["needsReview"] = True
-            pc["reasoning"] = " ".join([*notes, pc["reasoning"]]).strip()
+    _flag_for_review(response["perCriterion"], bool(manipulation), condensed_criteria)
 
     evaluator_config = {
         "provider": llm_result.provider,

@@ -174,3 +174,32 @@ def test_token_pacer_counts_a_sliding_minute():
     assert pacer.wait_seconds(5000, now=10.0) == pytest.approx(51.0)
     assert pacer.wait_seconds(5000, now=61.0) == 0.0
     assert TokenPacer(None).wait_seconds(99999, now=0.0) == 0.0
+
+
+def test_later_pass_never_overwrites_a_criterion_it_left_out():
+    def item(cid, score, start):
+        return {
+            "criterionId": cid,
+            "score": score,
+            "confidence": "high",
+            "reasoning": f"alasan {cid} {score}",
+            "evidence": [{"quote": "kutipan", "start": start, "end": start + 7}],
+            "needsReview": False,
+        }
+
+    criteria = [
+        {"id": "c1", "maxScore": 10.0, "weight": 50.0},
+        {"id": "c2", "maxScore": 10.0, "weight": 50.0},
+    ]
+    response = {"perCriterion": [item("c1", 4, 0), item("c2", 5, 20)], "suggestedFeedback": "awal"}
+    # The pass returned nothing usable for c2 (the guards filled it with zero): c2 keeps 5.
+    update = {"perCriterion": [item("c1", 8, 40), item("c2", 0, 60)], "suggestedFeedback": "baru"}
+
+    merged, feedback = evaluator_service._merge_followup(response, update, {"c2"}, "awal", criteria, 100.0)
+
+    c1, c2 = merged["perCriterion"]
+    assert c1["score"] == 8  # raised with new evidence
+    assert c2 is response["perCriterion"][1]
+    assert feedback == "baru"  # a raised score brings the newer feedback
+    assert merged["suggestedFeedback"] == "baru"
+    assert merged["suggestedTotalScore"] == evaluator_service.weighted_total(merged["perCriterion"], criteria, 100.0)
