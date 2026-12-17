@@ -31,6 +31,7 @@ from app.models.models import (
     ReferenceSetDocument,
     ReferenceSetVersion,
     Rubric,
+    RubricCriterion,
     Submission,
     SubmissionVersion,
     User,
@@ -813,109 +814,132 @@ def create_reference_set(
     }
 
 
-@assignments_router.get("/assignments-overview")
-def get_assignments_overview(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    is_dosen = current_user.role == Role.DOSEN
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if value else None
 
-    if is_dosen:
-        classes = (
-            db.query(Class)
-            .filter(Class.dosenId == current_user.id, Class.isArchived.is_(False))
-            .order_by(Class.createdAt.desc())
-            .all()
-        )
-        rubrics = (
-            db.query(Rubric)
-            .join(Class, Class.id == Rubric.classId)
-            .filter(Class.dosenId == current_user.id)
-            .order_by(Rubric.createdAt.desc())
-            .all()
-        )
 
-        classes_data = []
-        for c in classes:
-            assigns_data = []
-            for a in c.assignments:
-                sub_count = db.query(Submission).filter(Submission.assignmentId == a.id).count()
-                assigns_data.append({
-                    "id": a.id,
-                    "title": a.title,
-                    "instructions": a.instructions,
-                    "dueDate": a.dueDate.isoformat() if a.dueDate else None,
-                    "maxScore": a.maxScore,
-                    "status": a.status.value if hasattr(a.status, "value") else str(a.status),
-                    "classId": a.classId,
-                    "rubricId": a.rubricId,
-                    "createdAt": a.createdAt.isoformat() if a.createdAt else None,
-                    "rubric": {
-                        "id": a.rubric.id,
-                        "title": a.rubric.title,
-                        "criteria": [
-                            {
-                                "id": cr.id,
-                                "label": cr.label,
-                                "description": cr.description,
-                                "maxScore": cr.maxScore,
-                                "weight": cr.weight,
-                                "rubricId": cr.rubricId,
-                            }
-                            for cr in a.rubric.criteria
-                        ],
-                    }
-                    if a.rubric
-                    else None,
-                    "_count": {"submissions": sub_count},
-                })
+def _enum_text(value: Any) -> str:
+    return value.value if hasattr(value, "value") else str(value)
 
-            classes_data.append({
-                "id": c.id,
-                "name": c.name,
-                "subject": c.subject,
-                "assignments": assigns_data,
-                "_count": {
-                    "enrollments": len(c.enrollments),
-                    "assignments": len(c.assignments),
-                },
-            })
 
-        rubrics_data = [
-            {
-                "id": r.id,
-                "title": r.title,
-                "classId": r.classId,
-                "createdAt": r.createdAt.isoformat() if r.createdAt else None,
-                "class": {"id": r.class_.id, "name": r.class_.name} if r.class_ else None,
-                "_count": {"assignments": len(r.assignments)},
-                "criteria": [
-                    {
-                        "id": cr.id,
-                        "label": cr.label,
-                        "description": cr.description,
-                        "maxScore": cr.maxScore,
-                        "weight": cr.weight,
-                        "rubricId": cr.rubricId,
-                    }
-                    for cr in r.criteria
-                ],
-            }
-            for r in rubrics
-        ]
+def _criterion_brief(cr: RubricCriterion) -> dict[str, Any]:
+    return {
+        "id": cr.id,
+        "label": cr.label,
+        "description": cr.description,
+        "maxScore": cr.maxScore,
+        "weight": cr.weight,
+        "rubricId": cr.rubricId,
+    }
 
-        return {
-            "role": "DOSEN",
-            "classes": classes_data,
-            "rubrics": rubrics_data,
-        }
 
-    # Student Overview
-    enrollments = (
-        db.query(Enrollment)
-        .filter(Enrollment.mahasiswaId == current_user.id)
+def _assignment_rubric(a: Assignment) -> dict[str, Any] | None:
+    if not a.rubric:
+        return None
+    return {
+        "id": a.rubric.id,
+        "title": a.rubric.title,
+        "criteria": [_criterion_brief(cr) for cr in a.rubric.criteria],
+    }
+
+
+def _lecturer_overview(db: Session, user: User) -> dict[str, Any]:
+    classes = (
+        db.query(Class)
+        .filter(Class.dosenId == user.id, Class.isArchived.is_(False))
+        .order_by(Class.createdAt.desc())
         .all()
     )
+    rubrics = (
+        db.query(Rubric)
+        .join(Class, Class.id == Rubric.classId)
+        .filter(Class.dosenId == user.id)
+        .order_by(Rubric.createdAt.desc())
+        .all()
+    )
+
+    classes_data = []
+    for c in classes:
+        assigns_data = []
+        for a in c.assignments:
+            sub_count = db.query(Submission).filter(Submission.assignmentId == a.id).count()
+            assigns_data.append({
+                "id": a.id,
+                "title": a.title,
+                "instructions": a.instructions,
+                "dueDate": _iso(a.dueDate),
+                "maxScore": a.maxScore,
+                "status": _enum_text(a.status),
+                "classId": a.classId,
+                "rubricId": a.rubricId,
+                "createdAt": _iso(a.createdAt),
+                "rubric": _assignment_rubric(a),
+                "_count": {"submissions": sub_count},
+            })
+        classes_data.append({
+            "id": c.id,
+            "name": c.name,
+            "subject": c.subject,
+            "assignments": assigns_data,
+            "_count": {
+                "enrollments": len(c.enrollments),
+                "assignments": len(c.assignments),
+            },
+        })
+
+    rubrics_data = [
+        {
+            "id": r.id,
+            "title": r.title,
+            "classId": r.classId,
+            "createdAt": _iso(r.createdAt),
+            "class": {"id": r.class_.id, "name": r.class_.name} if r.class_ else None,
+            "_count": {"assignments": len(r.assignments)},
+            "criteria": [_criterion_brief(cr) for cr in r.criteria],
+        }
+        for r in rubrics
+    ]
+    return {"role": "DOSEN", "classes": classes_data, "rubrics": rubrics_data}
+
+
+def _student_submission(sub: Submission) -> dict[str, Any]:
+    """A student's own submission, with only the grade the lecturer released."""
+    released_grade = next(
+        (g for g in sub.grades if g.id == sub.releasedGradeId and g.status == "RELEASED"),
+        None,
+    )
+    return {
+        "id": sub.id,
+        "assignmentId": sub.assignmentId,
+        "userId": sub.mahasiswaId,
+        "activeVersionId": sub.activeVersionId,
+        "releasedGradeId": sub.releasedGradeId,
+        "createdAt": _iso(sub.createdAt),
+        "grades": [
+            {
+                "id": released_grade.id,
+                "finalScore": released_grade.finalScore,
+                "finalFeedback": released_grade.finalFeedback,
+                "isAIAssisted": released_grade.isAIAssisted,
+                "createdAt": _iso(released_grade.createdAt),
+            }
+        ]
+        if released_grade
+        else [],
+        "versions": [
+            {
+                "id": v.id,
+                "versionNumber": v.versionNumber,
+                "type": _enum_text(v.type),
+                "submittedAt": _iso(v.submittedAt),
+            }
+            for v in sub.versions
+        ],
+    }
+
+
+def _student_overview(db: Session, user: User) -> dict[str, Any]:
+    enrollments = db.query(Enrollment).filter(Enrollment.mahasiswaId == user.id).all()
 
     enrollments_data = []
     for e in enrollments:
@@ -924,80 +948,28 @@ def get_assignments_overview(
         for a in c.assignments:
             if a.status != AssignmentStatus.PUBLISHED:
                 continue
-
             sub = (
                 db.query(Submission)
-                .filter(Submission.assignmentId == a.id, Submission.mahasiswaId == current_user.id)
+                .filter(Submission.assignmentId == a.id, Submission.mahasiswaId == user.id)
                 .first()
             )
-            subs_data = []
-            if sub:
-                released_grade = next(
-                    (g for g in sub.grades if g.id == sub.releasedGradeId and g.status == "RELEASED"),
-                    None,
-                )
-                subs_data.append({
-                    "id": sub.id,
-                    "assignmentId": sub.assignmentId,
-                    "userId": sub.mahasiswaId,
-                    "activeVersionId": sub.activeVersionId,
-                    "releasedGradeId": sub.releasedGradeId,
-                    "createdAt": sub.createdAt.isoformat() if sub.createdAt else None,
-                    "grades": [
-                        {
-                            "id": released_grade.id,
-                            "finalScore": released_grade.finalScore,
-                            "finalFeedback": released_grade.finalFeedback,
-                            "isAIAssisted": released_grade.isAIAssisted,
-                            "createdAt": released_grade.createdAt.isoformat() if released_grade.createdAt else None,
-                        }
-                    ]
-                    if released_grade
-                    else [],
-                    "versions": [
-                        {
-                            "id": v.id,
-                            "versionNumber": v.versionNumber,
-                            "type": v.type.value if hasattr(v.type, "value") else str(v.type),
-                            "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
-                        }
-                        for v in sub.versions
-                    ],
-                })
-
             assigns_data.append({
                 "id": a.id,
                 "title": a.title,
-                "dueDate": a.dueDate.isoformat() if a.dueDate else None,
+                "dueDate": _iso(a.dueDate),
                 "maxScore": a.maxScore,
-                "status": a.status.value if hasattr(a.status, "value") else str(a.status),
+                "status": _enum_text(a.status),
                 "classId": a.classId,
-                "rubric": {
-                    "id": a.rubric.id,
-                    "title": a.rubric.title,
-                    "criteria": [
-                        {
-                            "id": cr.id,
-                            "label": cr.label,
-                            "description": cr.description,
-                            "maxScore": cr.maxScore,
-                            "weight": cr.weight,
-                            "rubricId": cr.rubricId,
-                        }
-                        for cr in a.rubric.criteria
-                    ],
-                }
-                if a.rubric
-                else None,
-                "submissions": subs_data,
+                "rubric": _assignment_rubric(a),
+                "submissions": [_student_submission(sub)] if sub else [],
             })
 
         enrollments_data.append({
             "id": e.id,
-            "role": e.role.value if hasattr(e.role, "value") else str(e.role),
+            "role": _enum_text(e.role),
             "classId": e.classId,
             "userId": e.mahasiswaId,
-            "joinedAt": e.joinedAt.isoformat() if e.joinedAt else None,
+            "joinedAt": _iso(e.joinedAt),
             "class": {
                 "id": c.id,
                 "name": c.name,
@@ -1006,8 +978,14 @@ def get_assignments_overview(
                 "assignments": assigns_data,
             },
         })
+    return {"role": "MAHASISWA", "enrollments": enrollments_data}
 
-    return {
-        "role": "MAHASISWA",
-        "enrollments": enrollments_data,
-    }
+
+@assignments_router.get("/assignments-overview")
+def get_assignments_overview(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role == Role.DOSEN:
+        return _lecturer_overview(db, current_user)
+    return _student_overview(db, current_user)
