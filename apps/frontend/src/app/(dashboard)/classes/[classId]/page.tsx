@@ -1,22 +1,60 @@
-import { BookOpen, Calendar, ChevronLeft, Layers, Plus, Users } from "lucide-react";
+import { ChevronLeft, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AssignmentCard } from "@/components/features/assignment-card";
+import { ClassMark } from "@/components/features/class-mark";
+import { type ClassTask, ClassTaskTable } from "@/components/features/class-task-table";
+import { DeadlineTimeline } from "@/components/features/deadline-timeline";
 import { RegenerateKeyButton } from "@/components/features/regenerate-key-button";
+import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchFromBackend } from "@/server/api/backend-client";
 import { auth } from "@/server/auth/auth";
-import { formatDate, getInitials } from "@/shared/utils";
+import { cn, formatDate, getInitials } from "@/shared/utils";
 
 interface ClassDetailPageProps {
   params: Promise<{ classId: string }>;
 }
 
+interface Rubric {
+  id: string;
+  title: string;
+  createdAt: string;
+  _count: { assignments: number };
+  criteria: {
+    id: string;
+    label: string;
+    description?: string | null;
+    weight: number;
+    maxScore: number;
+  }[];
+}
+
+interface Enrollment {
+  id: string;
+  userId: string;
+  joinedAt: string;
+  user: { name: string | null; email: string };
+}
+
+function AccessDenied() {
+  return (
+    <div className="mx-auto max-w-md space-y-3 py-20 text-center">
+      <h1 className="text-section text-foreground">Anda belum terdaftar di kelas ini</h1>
+      <p className="text-body text-muted-foreground">
+        Minta kode gabung ke dosen pengampu, lalu masukkan di halaman Kelas.
+      </p>
+      <Link href="/classes" className={buttonVariants()}>
+        Kembali ke Kelas
+      </Link>
+    </div>
+  );
+}
+
+const tabTrigger = "flex-none px-1 pb-2.5 text-body data-active:text-foreground";
+
 export default async function ClassDetailPage({ params }: ClassDetailPageProps) {
   const session = await auth();
-  if (!session?.user) {
-    redirect("/login");
-  }
+  if (!session?.user) redirect("/login");
 
   const { classId } = await params;
   const res = await fetchFromBackend(`/classes/${classId}`, {
@@ -25,387 +63,192 @@ export default async function ClassDetailPage({ params }: ClassDetailPageProps) 
   });
 
   if (res.status === 404) notFound();
-  if (res.status === 403) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center space-y-4 max-w-md mx-auto">
-        <div className="w-14 h-14 rounded-lg bg-danger-bg text-danger-fg flex items-center justify-center">
-          <BookOpen size={28} />
-        </div>
-        <h2 className="text-xl font-semibold font-display text-foreground">Akses Kelas Dibatasi</h2>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Anda tidak terdaftar di kelas ini. Masukkan kode kelas untuk bergabung terlebih dahulu.
-        </p>
-        <Link
-          href="/classes"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-none transition"
-        >
-          <span>Kembali ke Daftar Kelas</span>
-        </Link>
-      </div>
-    );
-  }
-
-  if (!res.ok) {
-    notFound();
-  }
+  if (res.status === 403) return <AccessDenied />;
+  if (!res.ok) notFound();
 
   const cls = await res.json();
   const isDosen = session.user.id === cls.dosenId;
-  const isEnrolled = cls.enrollments.some((e: { userId: string }) => e.userId === session.user.id);
-
-  if (!isDosen && !isEnrolled) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center space-y-4 max-w-md mx-auto">
-        <div className="w-14 h-14 rounded-lg bg-danger-bg text-danger-fg flex items-center justify-center">
-          <BookOpen size={28} />
-        </div>
-        <h2 className="text-xl font-semibold font-display text-foreground">Akses Kelas Dibatasi</h2>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Anda tidak terdaftar di kelas ini. Masukkan kode kelas untuk bergabung terlebih dahulu.
-        </p>
-        <Link
-          href="/classes"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-none transition"
-        >
-          <span>Kembali ke Daftar Kelas</span>
-        </Link>
-      </div>
-    );
+  const enrollments: Enrollment[] = cls.enrollments;
+  const assignments: ClassTask[] = cls.assignments;
+  const rubrics: Rubric[] = cls.rubrics;
+  if (!isDosen && !enrollments.some((e) => e.userId === session.user.id)) {
+    return <AccessDenied />;
   }
 
+  const now = new Date();
+  const studentCount = enrollments.length;
+
   return (
-    <div className="space-y-6 pb-12 animate-in fade-in-50 duration-300">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link
-          href="/classes"
-          className="hover:text-primary flex items-center gap-1 font-medium transition-colors"
-        >
-          <ChevronLeft size={14} />
-          <span>Semua Kelas Kuliah</span>
-        </Link>
-      </div>
+    <div className="space-y-6 pb-12">
+      <Link
+        href="/classes"
+        className="inline-flex items-center gap-1 text-small text-muted-foreground hover:text-foreground"
+      >
+        <ChevronLeft size={16} aria-hidden="true" />
+        Semua kelas
+      </Link>
 
-      {/* Header Banner (Forest Green Dribbble Style) */}
-      <div className="border-b border-border pb-7">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] font-bold px-3 py-1 rounded-md bg-muted text-primary">
-                {cls.subject || "Mata Kuliah"}
-              </span>
-              {cls.isArchived && (
-                <span className="font-mono text-[10px] font-bold px-3 py-1 rounded-md bg-danger-bg text-danger-fg">
-                  Diarsipkan
-                </span>
-              )}
-            </div>
-            <h1 className="text-3xl font-semibold font-display tracking-tight text-foreground leading-tight">
-              {cls.name}
-            </h1>
-            {cls.description && (
-              <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2 leading-relaxed">
-                {cls.description}
-              </p>
-            )}
-            <div className="flex items-center gap-3 text-xs text-muted-foreground pt-1">
-              <span>
-                Pengajar: <strong className="text-foreground">{cls.dosen.name}</strong>
-              </span>
-              <span>•</span>
-              <span>{cls.enrollments.length} Mahasiswa Terdaftar</span>
-            </div>
-          </div>
-
-          {/* Dosen Enrollment Key Panel */}
-          {isDosen && (
-            <div className="bg-card text-foreground p-5 rounded-lg border border-border shadow-none space-y-2.5 md:min-w-[280px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  Kode Pendaftaran Kelas
-                </span>
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-primary/5 text-primary">
-                  Bagikan ke Mhs
-                </span>
-              </div>
-              <RegenerateKeyButton classId={cls.id} initialKey={cls.enrollmentKey} />
-              <p className="text-[11px] text-muted-foreground leading-snug">
-                Mahasiswa dapat langsung bergabung menggunakan kode token ini.
-              </p>
-            </div>
-          )}
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-4">
+        <ClassMark classId={cls.id} name={cls.name} size="lg" />
+        <div className="min-w-0 flex-1 basis-64">
+          <h1 className="text-page text-foreground">{cls.name}</h1>
+          <p className="mt-0.5 text-body text-muted-foreground">
+            {cls.subject || "Mata kuliah"}, {studentCount} mahasiswa terdaftar.
+            {!isDosen && ` Dosen pengampu ${cls.dosen.name}.`}
+            {cls.isArchived && " Kelas ini sudah diarsipkan."}
+          </p>
         </div>
-      </div>
+        {isDosen && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div>
+              <span className="block text-small text-muted-foreground">Kode gabung</span>
+              <RegenerateKeyButton classId={cls.id} initialKey={cls.enrollmentKey} />
+            </div>
+            <Link href={`/classes/${cls.id}/assignments/new`} className={buttonVariants()}>
+              <Plus size={18} aria-hidden="true" />
+              Buat tugas
+            </Link>
+          </div>
+        )}
+      </header>
 
-      {/* Main Tabs Navigation */}
-      <Tabs defaultValue="assignments" className="w-full space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-3">
-          <TabsList className="h-auto max-w-full flex-wrap bg-card p-1 rounded-md border border-border shadow-none">
-            <TabsTrigger
-              value="assignments"
-              className="gap-2 rounded-md px-4 py-2 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all"
-            >
-              <Calendar className="w-4 h-4" />
-              <span>Tugas ({cls.assignments.length})</span>
+      {cls.description && (
+        <p className="max-w-prose text-body text-muted-foreground">{cls.description}</p>
+      )}
+
+      {isDosen && <DeadlineTimeline classId={cls.id} tasks={assignments} now={now} />}
+
+      <Tabs defaultValue="assignments" className="gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border">
+          <TabsList variant="line" className="h-auto gap-6 p-0">
+            <TabsTrigger value="assignments" className={tabTrigger}>
+              Tugas <span className="tabular-nums text-muted-foreground">{assignments.length}</span>
             </TabsTrigger>
-            <TabsTrigger
-              value="rubrics"
-              className="gap-2 rounded-md px-4 py-2 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all"
-            >
-              <Layers className="w-4 h-4" />
-              <span>Rubrik ({cls.rubrics.length})</span>
+            <TabsTrigger value="rubrics" className={tabTrigger}>
+              Rubrik <span className="tabular-nums text-muted-foreground">{rubrics.length}</span>
             </TabsTrigger>
-            <TabsTrigger
-              value="members"
-              className="gap-2 rounded-md px-4 py-2 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all"
-            >
-              <Users className="w-4 h-4" />
-              <span>Mahasiswa ({cls.enrollments.length})</span>
+            <TabsTrigger value="members" className={tabTrigger}>
+              Mahasiswa <span className="tabular-nums text-muted-foreground">{studentCount}</span>
             </TabsTrigger>
           </TabsList>
-
           {isDosen && (
-            <div className="flex items-center gap-2.5">
-              <Link
-                href={`/classes/${cls.id}/rubrics`}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-border bg-card text-primary hover:bg-primary/5 text-xs font-bold transition shadow-none cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Buat Rubrik</span>
-              </Link>
-              <Link
-                href={`/classes/${cls.id}/assignments/new`}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-none transition active:scale-[0.98] cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Buat Tugas Baru</span>
-              </Link>
-            </div>
+            <Link
+              href={`/classes/${cls.id}/rubrics`}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "mb-1.5 text-primary",
+              )}
+            >
+              Kelola rubrik
+            </Link>
           )}
         </div>
 
-        {/* Tab 1: Assignments */}
-        <TabsContent value="assignments" className="space-y-6 focus:outline-none">
-          {cls.assignments.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center rounded-lg border border-dashed border-border bg-card shadow-none">
-              <div className="w-14 h-14 rounded-lg bg-primary/5 text-primary flex items-center justify-center mb-3">
-                <Calendar className="w-7 h-7" />
-              </div>
-              <h3 className="text-base font-semibold text-foreground font-display">
-                Belum Ada Tugas
-              </h3>
-              <p className="text-xs text-muted-foreground max-w-sm mt-1 mb-5 leading-relaxed">
+        <TabsContent value="assignments">
+          {assignments.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border px-5 py-8">
+              <h2 className="text-body font-semibold">Belum ada tugas</h2>
+              <p className="mt-1 max-w-prose text-small text-muted-foreground">
                 {isDosen
-                  ? "Buat penugasan pertama untuk kelas ini dan tentukan rubrik penilaian AI yang sesuai."
-                  : "Belum ada tugas yang diberikan oleh dosen pengampu saat ini."}
+                  ? "Buat tugas pertama dan pilih rubrik yang dipakai untuk menilainya."
+                  : "Dosen pengampu belum memberikan tugas di kelas ini."}
               </p>
               {isDosen && (
                 <Link
                   href={`/classes/${cls.id}/assignments/new`}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 shadow-none cursor-pointer"
+                  className={cn(buttonVariants(), "mt-4")}
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Buat Tugas Pertama</span>
+                  Buat tugas pertama
                 </Link>
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {cls.assignments.map((assignment: any) => {
-                const studentSub = !isDosen
-                  ? assignment.submissions.find((s: any) => s.userId === session.user.id)
-                  : null;
-
-                return (
-                  <AssignmentCard
-                    key={assignment.id}
-                    id={assignment.id}
-                    classId={cls.id}
-                    title={assignment.title}
-                    instructions={assignment.instructions}
-                    submissionType={assignment.submissionType}
-                    dueDate={assignment.dueDate}
-                    maxScore={assignment.maxScore}
-                    isDosen={isDosen}
-                    submissionCount={assignment.submissions?.length || 0}
-                    totalStudents={cls.enrollments.length}
-                    studentSubmission={studentSub || null}
-                  />
-                );
-              })}
-            </div>
+            <ClassTaskTable
+              classId={cls.id}
+              tasks={assignments}
+              isDosen={isDosen}
+              userId={session.user.id}
+              studentCount={studentCount}
+              now={now}
+            />
           )}
         </TabsContent>
 
-        {/* Tab 2: Rubrics */}
-        <TabsContent value="rubrics" className="space-y-6 focus:outline-none">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-semibold font-display text-foreground">
-                Rubrik Penilaian AI
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Rubrik digunakan sebagai pedoman objektif bagi AI Copilot dan Dosen saat memeriksa
-                jawaban tugas.
-              </p>
-            </div>
-            {isDosen && (
-              <Link
-                href={`/classes/${cls.id}/rubrics`}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 shadow-none cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Kelola Rubrik</span>
-              </Link>
-            )}
-          </div>
-
-          {cls.rubrics.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 px-4 text-center rounded-lg border border-dashed border-border bg-card shadow-none">
-              <div className="w-12 h-12 rounded-lg bg-primary/5 flex items-center justify-center text-primary mb-3">
-                <Layers className="w-6 h-6" />
-              </div>
-              <h3 className="text-base font-semibold font-display text-foreground">
-                Belum Ada Rubrik Penilaian
-              </h3>
-              <p className="text-xs text-muted-foreground max-w-sm mt-1 mb-4 leading-relaxed">
-                Buat rubrik dengan kriteria penilaian berbobot (total 100%) agar AI dapat memberikan
-                draft penilaian yang presisi.
-              </p>
-              {isDosen && (
-                <Link
-                  href={`/classes/${cls.id}/rubrics`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-border bg-card text-primary hover:bg-primary/5 text-xs font-bold transition shadow-none"
-                >
-                  <span>Buat Rubrik Sekarang</span>
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {cls.rubrics.map(
-                (rubric: {
-                  id: string;
-                  title: string;
-                  createdAt: Date;
-                  _count: { assignments: number };
-                  criteria: {
-                    id: string;
-                    label: string;
-                    description?: string | null;
-                    weight: number;
-                    maxScore: number;
-                  }[];
-                }) => (
-                  <div
-                    key={rubric.id}
-                    className="p-6 rounded-lg border border-border bg-card hover:border-border transition-all space-y-4 shadow-none"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="font-bold text-foreground text-base font-display">
-                          {rubric.title}
-                        </h4>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Dibuat pada {formatDate(rubric.createdAt)} • Dipakai di{" "}
-                          {rubric._count.assignments} tugas
-                        </p>
-                      </div>
-                      <span className="font-mono text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-primary/5 text-primary">
-                        {rubric.criteria.length} Kriteria
-                      </span>
-                    </div>
-
-                    <div className="space-y-2 pt-2 border-t border-border">
-                      {rubric.criteria.map((crit) => (
-                        <div
-                          key={crit.id}
-                          className="flex items-center justify-between text-xs bg-muted/40 p-3 rounded-lg border border-border"
-                        >
-                          <div>
-                            <span className="font-bold text-foreground">{crit.label}</span>
-                            {crit.description && (
-                              <p className="text-[11px] text-muted-foreground line-clamp-1">
-                                {crit.description}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <span className="font-mono text-[11px] text-muted-foreground">
-                              Bobot: {crit.weight}%
-                            </span>
-                            <span className="font-mono font-bold text-primary">
-                              Maks {crit.maxScore}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ),
-              )}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* Tab 3: Enrolled Students */}
-        <TabsContent value="members" className="space-y-6 focus:outline-none">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-semibold font-display text-foreground">
-                Daftar Mahasiswa Terdaftar
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Total {cls.enrollments.length} mahasiswa aktif mengikuti kelas ini.
-              </p>
-            </div>
-          </div>
-
-          {cls.enrollments.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 px-4 text-center rounded-lg border border-dashed border-border bg-card shadow-none">
-              <Users className="w-10 h-10 text-muted-foreground mb-2" />
-              <h3 className="text-base font-semibold font-display text-foreground">
-                Belum Ada Mahasiswa
-              </h3>
-              <p className="text-xs text-muted-foreground max-w-sm mt-1 leading-relaxed">
-                Bagikan kode kelas{" "}
-                <strong className="text-primary font-mono">{cls.enrollmentKey}</strong> kepada
-                mahasiswa agar mereka dapat bergabung.
+        <TabsContent value="rubrics">
+          {rubrics.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border px-5 py-8">
+              <h2 className="text-body font-semibold">Belum ada rubrik</h2>
+              <p className="mt-1 max-w-prose text-small text-muted-foreground">
+                Rubrik berisi kriteria berbobot yang dipakai AI untuk menyusun draf nilai dan dosen
+                untuk memutuskan nilai akhir.
               </p>
             </div>
           ) : (
-            <div className="rounded-lg border border-border overflow-hidden bg-card shadow-none">
-              <div className="divide-y divide-border">
-                {cls.enrollments.map(
-                  (enr: {
-                    id: string;
-                    user: { name: string | null; email: string };
-                    joinedAt: Date;
-                  }) => (
-                    <div
-                      key={enr.id}
-                      className="flex items-center justify-between p-4 sm:p-5 hover:bg-muted/40 transition-colors"
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <div className="w-10 h-10 rounded-md bg-primary text-primary-foreground font-semibold flex items-center justify-center text-xs font-mono shadow-none">
-                          {getInitials(enr.user.name || "Unknown")}
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {rubrics.map((rubric) => (
+                <li key={rubric.id} className="rounded-xl border border-border bg-card p-5">
+                  <h2 className="font-heading text-lead font-semibold">{rubric.title}</h2>
+                  <p className="mt-0.5 text-small text-muted-foreground">
+                    {rubric.criteria.length} kriteria, dipakai di {rubric._count.assignments} tugas.
+                    Dibuat {formatDate(rubric.createdAt)}.
+                  </p>
+                  <ul className="mt-3 divide-y divide-border border-t border-border">
+                    {rubric.criteria.map((crit) => (
+                      <li key={crit.id} className="flex items-start justify-between gap-4 py-2.5">
+                        <div className="min-w-0">
+                          <span className="text-body font-medium">{crit.label}</span>
+                          {crit.description && (
+                            <p className="line-clamp-1 text-small text-muted-foreground">
+                              {crit.description}
+                            </p>
+                          )}
                         </div>
-                        <div>
-                          <p className="text-xs font-bold text-foreground">{enr.user.name}</p>
-                          <p className="text-[11px] text-muted-foreground">{enr.user.email}</p>
-                        </div>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="text-xs text-muted-foreground">
-                          Bergabung {formatDate(enr.joinedAt)}
+                        <span className="shrink-0 text-small tabular-nums text-muted-foreground">
+                          bobot {crit.weight}%, maks. {crit.maxScore}
                         </span>
-                      </div>
-                    </div>
-                  ),
-                )}
-              </div>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="members">
+          {studentCount === 0 ? (
+            <div className="rounded-xl border border-dashed border-border px-5 py-8">
+              <h2 className="text-body font-semibold">Belum ada mahasiswa</h2>
+              {isDosen && (
+                <p className="mt-1 max-w-prose text-small text-muted-foreground">
+                  Bagikan kode gabung{" "}
+                  <span className="font-mono text-foreground">{cls.enrollmentKey}</span> agar
+                  mahasiswa bisa masuk.
+                </p>
+              )}
             </div>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+              {enrollments.map((enr) => (
+                <li key={enr.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                  <span
+                    className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-small font-semibold text-muted-foreground"
+                    aria-hidden="true"
+                  >
+                    {getInitials(enr.user.name || enr.user.email)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body font-medium">
+                      {enr.user.name || enr.user.email}
+                    </p>
+                    <p className="truncate text-small text-muted-foreground">{enr.user.email}</p>
+                  </div>
+                  <span className="text-small text-muted-foreground">
+                    Bergabung {formatDate(enr.joinedAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </TabsContent>
       </Tabs>

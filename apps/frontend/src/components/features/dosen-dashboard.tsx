@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowRight, BookOpen, Check, ChevronRight, Plus, Sparkles, X } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Plus, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState, ErrorState, PageHeader, Panel } from "@/components/ui/page-state";
-import { cn, formatRelativeTime } from "@/shared/utils";
+import { EmptyState, ErrorState, Panel } from "@/components/ui/page-state";
+import { classColor, cn, formatRelativeTime } from "@/shared/utils";
+import { ClassMark } from "./class-mark";
 import styles from "./dosen-dashboard.module.css";
 
 interface SubmissionItem {
@@ -99,30 +100,40 @@ function AIStatusNote() {
   );
 }
 
-function Summary({
-  pending,
-  released,
-  classes,
-}: {
-  pending: number;
-  released: number;
-  classes: number;
-}) {
-  const items = [
-    { label: "Menunggu nilai", value: pending, hint: "jawaban belum dirilis" },
-    { label: "Nilai dirilis", value: released, hint: "terlihat oleh mahasiswa" },
-    { label: "Kelas aktif", value: classes, hint: "yang Anda ampu" },
-  ];
+/**
+ * Where the waiting answers are: one bar split by class colour, with each class named below.
+ * The counts live in the legend, so the bar is never the only place they can be read.
+ */
+function PendingByClass({ classes }: { classes: DosenDashboardData["classes"] }) {
+  const waiting = classes.filter((c) => (c.pending ?? 0) > 0);
+  const total = waiting.reduce((sum, c) => sum + (c.pending ?? 0), 0);
+  if (total === 0) return null;
   return (
-    <dl className={styles.summary}>
-      {items.map((item) => (
-        <div key={item.label} className={styles.summaryItem}>
-          <dt className="text-small text-muted-foreground">{item.label}</dt>
-          <dd className="text-page font-bold text-foreground tabular-nums">{item.value}</dd>
-          <dd className="text-caption text-muted-foreground">{item.hint}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="max-w-3xl">
+      <div className="flex h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        {waiting.map((c) => (
+          <span
+            key={c.id}
+            className="h-full border-r-2 border-background last:border-r-0"
+            style={{ width: `${((c.pending ?? 0) / total) * 100}%`, background: classColor(c.id) }}
+          />
+        ))}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-small">
+        {waiting.map((c) => (
+          <li key={c.id}>
+            <Link
+              href={`/classes/${c.id}`}
+              className="inline-flex items-center gap-2 hover:underline"
+            >
+              <ClassMark classId={c.id} name={c.name} size="sm" />
+              <span className="text-foreground">{c.name}</span>
+              <span className="font-semibold tabular-nums text-foreground">{c.pending}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -156,8 +167,13 @@ function ReviewQueue({ queue }: { queue: DosenDashboardData["queue"] }) {
               <td className="font-semibold text-foreground">{item.user.name || "Mahasiswa"}</td>
               <td>
                 <span className="block truncate text-foreground">{item.assignment.title}</span>
-                <span className="block truncate text-caption text-muted-foreground">
-                  {item.assignment.class.name}
+                <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+                  <ClassMark
+                    classId={item.assignment.classId}
+                    name={item.assignment.class.name}
+                    size="sm"
+                  />
+                  <span className="truncate">{item.assignment.class.name}</span>
                 </span>
               </td>
               <td className="whitespace-nowrap text-muted-foreground">
@@ -191,7 +207,7 @@ function ReviewQueue({ queue }: { queue: DosenDashboardData["queue"] }) {
                   {item.user.name || "Mahasiswa"}
                 </span>
                 <span className="block truncate text-small text-muted-foreground">
-                  {item.assignment.title} · {item.assignment.class.name}
+                  {item.assignment.title}, {item.assignment.class.name}
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
                   <DraftState ready={item.hasDraft} />
@@ -224,6 +240,8 @@ export function DosenDashboard({
 }) {
   const taskDialog = useRef<HTMLDialogElement>(null);
   const { classes, pending, released, queue } = data;
+  const headline =
+    pending > 0 ? `${pending} jawaban menunggu keputusan Anda` : "Tidak ada jawaban yang menunggu";
 
   const createTask = unavailable ? null : classes.length > 1 ? (
     <button
@@ -246,17 +264,27 @@ export function DosenDashboard({
 
   return (
     <div className={styles.dashboard} data-dosen-dashboard>
-      <PageHeader
-        title={`${greeting}, ${name}`}
-        description={
-          unavailable
-            ? undefined
-            : pending > 0
-              ? `${pending} jawaban menunggu keputusan Anda. Draf AI hanya usulan; mahasiswa melihat nilai setelah Anda merilisnya.`
-              : "Tidak ada jawaban yang menunggu. Pengumpulan baru akan muncul di antrean."
-        }
-        actions={createTask}
-      />
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 max-w-4xl">
+          <h1 className="text-foreground">
+            <span className="block text-body font-normal text-muted-foreground">
+              {greeting}, {name}
+            </span>
+            {!unavailable && (
+              <span className="mt-1 block font-display text-display font-bold tracking-tight text-balance lg:text-hero">
+                {headline}
+              </span>
+            )}
+          </h1>
+          {!unavailable && (
+            <p className="mt-2 text-body text-muted-foreground">
+              {released} nilai sudah dirilis. Draf AI hanya usulan; mahasiswa melihat nilai setelah
+              Anda merilisnya.
+            </p>
+          )}
+        </div>
+        {createTask}
+      </header>
 
       {unavailable ? (
         <ErrorState
@@ -271,7 +299,7 @@ export function DosenDashboard({
         </ErrorState>
       ) : (
         <>
-          <Summary pending={pending} released={released} classes={classes.length} />
+          <PendingByClass classes={classes} />
 
           <div className={styles.columns}>
             <Panel
@@ -280,7 +308,6 @@ export function DosenDashboard({
               action={
                 <Link href="/grading" className={styles.textLink}>
                   Semua koreksi{pending > 0 ? ` (${pending})` : ""}
-                  <ArrowRight size={15} aria-hidden="true" />
                 </Link>
               }
             >
@@ -294,7 +321,6 @@ export function DosenDashboard({
                 action={
                   <Link href="/classes" className={styles.textLink}>
                     Kelola
-                    <ArrowRight size={15} aria-hidden="true" />
                   </Link>
                 }
               >
@@ -303,12 +329,13 @@ export function DosenDashboard({
                     {classes.slice(0, 6).map((item) => (
                       <li key={item.id}>
                         <Link href={`/classes/${item.id}`} className={styles.classRow}>
+                          <ClassMark classId={item.id} name={item.name} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-body font-semibold text-foreground">
                               {item.name}
                             </span>
                             <span className="block text-caption text-muted-foreground">
-                              {item._count.enrollments} mahasiswa · {item._count.assignments} tugas
+                              {item._count.enrollments} mahasiswa, {item._count.assignments} tugas
                             </span>
                           </span>
                           {item.pending ? (
@@ -368,7 +395,7 @@ export function DosenDashboard({
                 href={`/classes/${item.id}/assignments/new`}
                 onClick={() => taskDialog.current?.close()}
               >
-                <BookOpen size={18} aria-hidden="true" />
+                <ClassMark classId={item.id} name={item.name} size="sm" />
                 <span>{item.name}</span>
                 <ChevronRight size={17} aria-hidden="true" />
               </Link>

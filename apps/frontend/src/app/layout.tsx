@@ -15,6 +15,14 @@ const inter = localFont({
   weight: "100 900",
 });
 
+// Headings only. Body text stays Inter.
+const bricolage = localFont({
+  src: "./fonts/bricolage-grotesque-latin-wght-normal.woff2",
+  variable: "--font-bricolage",
+  display: "swap",
+  weight: "200 800",
+});
+
 const jetbrainsMono = localFont({
   src: "./fonts/jetbrains-mono-latin-wght-normal.woff2",
   variable: "--font-mono",
@@ -46,7 +54,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={cn(inter.variable, jetbrainsMono.variable, "font-sans")}
+      className={cn(inter.variable, bricolage.variable, jetbrainsMono.variable, "font-sans")}
       suppressHydrationWarning
     >
       <body className="min-h-screen antialiased bg-background text-foreground">
