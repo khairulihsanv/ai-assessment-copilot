@@ -110,7 +110,6 @@ def test_finalize_grade_and_concurrency(client):
     grade_data = finalize_res.json()["grade"]
     assert grade_data["finalScore"] == 95.0
     assert grade_data["status"] == "RELEASED"
-    released_grade_id = grade_data["id"]
 
     # 7. Concurrency conflict test: Re-submitting with stale expectedReleasedGradeId=None should fail with 409
     stale_res = client.post(
@@ -302,7 +301,6 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
         },
     )
     assert assign2_res.status_code == 201
-    assign2_id = assign2_res.json()["id"]
     assert assign2_res.json()["rubricId"] == rubric2_id
     assert assign1_res.json()["rubricId"] != assign2_res.json()["rubricId"]
 

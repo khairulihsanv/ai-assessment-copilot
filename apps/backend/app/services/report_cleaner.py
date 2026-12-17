@@ -82,7 +82,7 @@ def _toc_span(text: str, heading: re.Match[str]) -> int:
     """End of a table of contents: the first two consecutive lines that are not TOC entries."""
     end = heading.end()
     misses = 0
-    for start, stop, line in _lines(text[heading.end():]):
+    for _start, stop, line in _lines(text[heading.end():]):
         stripped = line.strip()
         if not stripped:
             continue

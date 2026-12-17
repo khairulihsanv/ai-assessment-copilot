@@ -1,11 +1,9 @@
 import json
 import uuid
 from datetime import datetime, timedelta
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import text
 
-from app.main import app
+import pytest
+
 from app.models.enums import AssignmentStatus, ClassRole, DocumentStatus, Role, SourceType, SubmissionType
 from app.models.models import (
     Assignment,
@@ -25,7 +23,6 @@ from app.models.models import (
 from app.security.passwords import hash_password
 from app.security.tokens import create_access_token
 from app.services.storage_service import storage
-
 
 
 @pytest.fixture
@@ -329,7 +326,6 @@ def test_document_indexing_failure_recovery_and_retry(client, setup_eval_env, db
     - Chunks and chunk_embeddings are NOT duplicated.
     - Document can now be retrieved as evidence in AI evaluation.
     """
-    from unittest.mock import AsyncMock
     import app.routers.documents as doc_router_module
     from app.services.embedding_service import (
         EmbeddingProviderUnavailableError,
@@ -338,9 +334,7 @@ def test_document_indexing_failure_recovery_and_retry(client, setup_eval_env, db
 
     env = setup_eval_env
     dosen = env["dosen"]
-    mhs = env["mhs"]
     assignment = env["assignment"]
-    sub_id = env["submission"].id
 
     # 1. Create Reference Document in REVIEW_REQUIRED
     saved_key = storage.save_sync(

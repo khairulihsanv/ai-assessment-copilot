@@ -1,5 +1,7 @@
 import pytest
+
 from tests.conftest import assert_safe_test_db
+
 
 def test_safety_guard_blocks_main_application_database():
     with pytest.raises(RuntimeError, match="SAFETY ABORT"):

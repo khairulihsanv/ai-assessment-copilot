@@ -28,8 +28,6 @@ from app.services.ai.common import (  # noqa: F401 - re-exported: callers and te
     LLMResult,
     LLMUnavailableError,
     parse_json_object,
-    retry_after_seconds as _retry_after_seconds,
-    status_error as _status_error,
 )
 from app.services.ai.config import AIConfig, UseCase, key_installed, resolve
 from app.services.ai.providers import gemini as gemini_provider
@@ -199,7 +197,7 @@ async def check_health() -> dict[str, Any]:
 
     def has_model(name: str) -> bool:
         wanted = name if ":" in name else f"{name}:latest"
-        return any(m == name or m == wanted for m in models)
+        return any(m in (name, wanted) for m in models)
 
     status["embedModelReady"] = ollama_error is None and has_model(embed.model)
 

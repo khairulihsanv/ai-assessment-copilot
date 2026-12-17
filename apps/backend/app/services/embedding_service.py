@@ -41,7 +41,7 @@ def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
 
-    dot = sum(a * b for a, b in zip(vec_a, vec_b))
+    dot = sum(a * b for a, b in zip(vec_a, vec_b, strict=False))
     norm_a = math.sqrt(sum(a * a for a in vec_a))
     norm_b = math.sqrt(sum(b * b for b in vec_b))
 
@@ -195,7 +195,7 @@ async def generate_embeddings_batch(texts: list[str], allow_mock: bool | None = 
                 await ai_usage.record(
                     UseCase.EMBEDDING, "ollama", model_label, latency_ms=int((time.monotonic() - started) * 1000)
                 )
-                for i, vec in zip(pending_idx, vectors):
+                for i, vec in zip(pending_idx, vectors, strict=False):
                     results[i] = EmbeddingResult(vec, model_label, EMBEDDING_DIMENSION, False)
             except EmbeddingDimensionMismatchError:
                 raise

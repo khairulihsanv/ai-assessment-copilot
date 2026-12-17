@@ -40,10 +40,10 @@ from app.schemas.assignment_schemas import (
     UpdateAssignmentSchema,
 )
 from app.security.dependencies import PURPOSE_REFERENCE_DOCUMENT, get_current_user, upload_user
+from app.security.rate_limit import rate_limit
 from app.services.chunker_service import chunk_text
 from app.services.extractor_service import extract_text_from_buffer
 from app.services.storage_service import storage
-from app.security.rate_limit import rate_limit
 
 assignments_router = APIRouter(tags=["assignments"])
 
@@ -823,7 +823,7 @@ def get_assignments_overview(
     if is_dosen:
         classes = (
             db.query(Class)
-            .filter(Class.dosenId == current_user.id, Class.isArchived == False)
+            .filter(Class.dosenId == current_user.id, Class.isArchived.is_(False))
             .order_by(Class.createdAt.desc())
             .all()
         )

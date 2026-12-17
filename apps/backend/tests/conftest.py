@@ -2,10 +2,12 @@ import os
 import sys
 import urllib.parse
 from pathlib import Path
+
 import pytest
+from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from alembic.config import Config
+
 from alembic import command
 
 # Add backend directory to sys.path
@@ -46,7 +48,7 @@ def assert_safe_test_db(url: str, engine_instance=None) -> None:
                 )
             if str(current_db).lower() == "ai_assessment_copilot":
                 raise RuntimeError(
-                    f"SAFETY ABORT: Connected database is 'ai_assessment_copilot' (application database)! Aborting."
+                    "SAFETY ABORT: Connected database is 'ai_assessment_copilot' (application database)! Aborting."
                 )
 
 # Perform initial URL check before any imports
@@ -60,6 +62,7 @@ os.environ["TEST_MOCK_LLM"] = "true"
 os.environ["TEST_MOCK_EMBEDDING"] = "true"
 
 from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 
@@ -73,6 +76,7 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 
 # Ensure all internal database access inside endpoints uses isolated test database
 import app.database as app_db
+
 app_db.SessionLocal = TestingSessionLocal
 app_db.engine = engine
 

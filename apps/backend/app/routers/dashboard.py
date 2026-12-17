@@ -32,7 +32,7 @@ def get_dashboard(
     if current_user.role == Role.DOSEN:
         classes = (
             db.query(Class)
-            .filter(Class.dosenId == current_user.id, Class.isArchived == False)
+            .filter(Class.dosenId == current_user.id, Class.isArchived.is_(False))
             .order_by(Class.createdAt.desc())
             .all()
         )
@@ -43,8 +43,8 @@ def get_dashboard(
             .join(Class, Class.id == Assignment.classId)
             .filter(
                 Class.dosenId == current_user.id,
-                Submission.activeVersionId != None,
-                Submission.releasedGradeId == None,
+                Submission.activeVersionId.is_not(None),
+                Submission.releasedGradeId.is_(None),
             )
             .count()
         )
@@ -55,7 +55,7 @@ def get_dashboard(
             .join(Class, Class.id == Assignment.classId)
             .filter(
                 Class.dosenId == current_user.id,
-                Submission.releasedGradeId != None,
+                Submission.releasedGradeId.is_not(None),
             )
             .count()
         )
@@ -66,8 +66,8 @@ def get_dashboard(
             .join(Class, Class.id == Assignment.classId)
             .filter(
                 Class.dosenId == current_user.id,
-                Submission.activeVersionId != None,
-                Submission.releasedGradeId == None,
+                Submission.activeVersionId.is_not(None),
+                Submission.releasedGradeId.is_(None),
             )
             .order_by(Submission.createdAt.desc())
             .limit(6)
@@ -78,7 +78,7 @@ def get_dashboard(
             db.query(Submission)
             .join(Assignment, Assignment.id == Submission.assignmentId)
             .join(Class, Class.id == Assignment.classId)
-            .filter(Class.dosenId == current_user.id, Submission.activeVersionId != None)
+            .filter(Class.dosenId == current_user.id, Submission.activeVersionId.is_not(None))
             .order_by(Submission.createdAt.desc())
             .limit(RECENT_SUBMISSIONS)
             .all()
@@ -100,8 +100,8 @@ def get_dashboard(
             .join(Class, Class.id == Assignment.classId)
             .filter(
                 Class.dosenId == current_user.id,
-                Submission.activeVersionId != None,
-                Submission.releasedGradeId == None,
+                Submission.activeVersionId.is_not(None),
+                Submission.releasedGradeId.is_(None),
             )
             .group_by(Assignment.classId)
             .all()

@@ -24,6 +24,7 @@ from app.models.models import (
 from app.security.passwords import hash_password
 from app.security.tokens import create_access_token
 from app.services import grading_jobs, llm_client
+from app.services.ai.common import status_error
 from app.services.anonymizer import anonymize_text, masked_quote_to_regex
 from app.services.evaluator_service import EvaluationFailedError, evaluate_submission
 from app.services.evidence_service import PASSAGE_MAX_CHARS, split_passages
@@ -717,20 +718,20 @@ def test_default_budgets_follow_the_provider(monkeypatch):
 
 
 def test_rate_limit_errors_explain_themselves():
-    per_minute = llm_client._status_error("Groq", httpx.Response(429, headers={"retry-after": "7"}))
+    per_minute = status_error("Groq", httpx.Response(429, headers={"retry-after": "7"}))
     assert per_minute.retriable is True
     assert per_minute.retry_after == 7.0
 
-    per_day = llm_client._status_error("Groq", httpx.Response(429, headers={"retry-after": "3600"}))
+    per_day = status_error("Groq", httpx.Response(429, headers={"retry-after": "3600"}))
     assert per_day.retriable is False
     assert "kuota" in str(per_day)
 
-    too_large = llm_client._status_error("Groq", httpx.Response(413, text="Request too large"))
+    too_large = status_error("Groq", httpx.Response(413, text="Request too large"))
     assert too_large.retriable is False
     assert too_large.too_large is True
     assert "terlalu panjang" in str(too_large)
 
-    context = llm_client._status_error("Groq", httpx.Response(400, text='{"code":"context_length_exceeded"}'))
+    context = status_error("Groq", httpx.Response(400, text='{"code":"context_length_exceeded"}'))
     assert context.too_large is True
 
 

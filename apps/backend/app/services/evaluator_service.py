@@ -473,7 +473,7 @@ def apply_guards(
     if not suggested_feedback:
         suggested_feedback = "\n".join(
             f"- {c['label']}: {pc['feedback']}"
-            for c, pc in zip(criteria, per_criterion)
+            for c, pc in zip(criteria, per_criterion, strict=False)
             if pc["feedback"]
         )
 

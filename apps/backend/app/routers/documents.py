@@ -1,5 +1,5 @@
-import logging
 import hashlib
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -181,7 +181,7 @@ async def approve_document_version(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Layanan embedding gagal atau tidak tersedia: {ee}. Silakan coba lagi.",
-            )
+            ) from ee
         except Exception as e:
             version.extractionStatus = DocumentStatus.FAILED
             logger.exception("Indexing failed for document version %s", version.id)

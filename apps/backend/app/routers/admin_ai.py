@@ -7,16 +7,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.database import get_db
 from app.models.enums import Role
 from app.models.models import User
 from app.security.dependencies import require_roles
+from app.security.rate_limit import rate_limit
 from app.services.ai import admin as ai_admin
 from app.services.ai import usage as ai_usage
 from app.services.ai.config import UseCase
-from app.security.rate_limit import rate_limit
 
 require_admin = require_roles([Role.ADMIN])
 

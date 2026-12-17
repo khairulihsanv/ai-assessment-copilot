@@ -2,11 +2,10 @@ import io
 import json
 import uuid
 from datetime import datetime, timedelta
-import pytest
-from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw, ImageFont
 
-from app.main import app
+import pytest
+from PIL import Image, ImageDraw
+
 from app.models.enums import AssignmentStatus, ClassRole, Role, SubmissionType
 from app.models.models import Assignment, Class, Enrollment, Submission, SubmissionPage, SubmissionVersion, User
 from app.security.passwords import hash_password

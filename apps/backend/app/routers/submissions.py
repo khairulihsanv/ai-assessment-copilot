@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import inspect
@@ -35,6 +36,7 @@ from app.models.models import (
     SubmissionVersion,
     User,
 )
+from app.routers.pagination import Page, apply_page, page_params
 from app.schemas.submission_schemas import FinalizeSchema, RevertFinalizeSchema
 from app.security.dependencies import (
     PURPOSE_SCAN_PAGE,
@@ -42,7 +44,8 @@ from app.security.dependencies import (
     get_current_user,
     upload_user,
 )
-from app.services import grading_jobs, job_recovery
+from app.security.rate_limit import rate_limit
+from app.services import grading_jobs, job_recovery, ocr_review, question_segmenter, scan_pipeline
 from app.services.embedding_service import generate_embedding_result
 from app.services.evaluator_service import (
     EvaluationFailedError,
@@ -56,7 +59,6 @@ from app.services.extractor_service import (
     extract_pages_from_pdf,
     extract_text_from_buffer,
 )
-from app.services import ocr_review, question_segmenter, scan_pipeline
 from app.services.ocr_service import (
     InvalidImageFormatError,
     detect_image_format,
@@ -65,8 +67,6 @@ from app.services.ocr_service import (
     ocr_service,
 )
 from app.services.storage_service import content_disposition, storage
-from app.security.rate_limit import rate_limit
-from app.routers.pagination import Page, apply_page, page_params
 
 logger = logging.getLogger(__name__)
 
@@ -307,11 +307,11 @@ async def ocr_scan_preview(
             )
         try:
             detect_image_format(f_bytes)
-        except InvalidImageFormatError:
+        except InvalidImageFormatError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"File {getattr(up_file, 'filename', '')} bukan gambar atau PDF yang valid.",
-            )
+            ) from exc
         file_bytes_list.append(f_bytes)
 
     pages_output: list[dict[str, Any]] = []
@@ -324,7 +324,7 @@ async def ocr_scan_preview(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=_user_message(e, "PDF tidak dapat dibaca. Pastikan file tidak rusak atau terkunci kata sandi."),
-            )
+            ) from e
         for p in pdf_pages:
             pages_output.append({
                 "pageNumber": p["pageNumber"],
@@ -348,7 +348,7 @@ async def ocr_scan_preview(
                 ),
             })
     else:
-        for i, (up_file, f_bytes) in enumerate(zip(uploaded_files, file_bytes_list)):
+        for i, (up_file, f_bytes) in enumerate(zip(uploaded_files, file_bytes_list, strict=False)):
             page_num = first_page_number + i
             fname = getattr(up_file, "filename", f"page_{page_num}.jpg")
             res = await scan_pipeline.read_image(f_bytes, fname)
@@ -526,11 +526,11 @@ async def submit_assignment(
                             )
                         try:
                             p_bytes = await run_in_threadpool(storage.get_sync, object_key)
-                        except FileNotFoundError:
+                        except FileNotFoundError as exc:
                             raise HTTPException(
                                 status_code=status.HTTP_400_BAD_REQUEST,
                                 detail=f"Gambar halaman {p_num} sudah tidak tersedia. Pindai ulang halaman tersebut.",
-                            )
+                            ) from exc
                         page_files_map[p_num] = (f"page_{p_num}.jpg", p_bytes)
                         page_ref_keys[p_num] = object_key
                     elif key.startswith("page_file_") and hasattr(val, "read"):
@@ -632,7 +632,7 @@ async def submit_assignment(
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Halaman {p_num}: {ve!s}",
-                )
+                ) from ve
             page_images_bytes.append(img_b)
 
         # Combine page images into a single archival PDF document
@@ -642,7 +642,7 @@ async def submit_assignment(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Gagal menggabungkan gambar halaman menjadi PDF: {ce}",
-            )
+            ) from ce
 
         confirmed_text = "\n\n".join(
             p.get("confirmedText", "").strip() for p in pages_meta if p.get("confirmedText", "").strip()
@@ -714,7 +714,7 @@ async def submit_assignment(
         # Validate format and extract text BEFORE saving to storage
         try:
             extracted_content = await run_in_threadpool(extract_text_from_buffer, file_bytes, sub_type.value)
-        except EmptyExtractedTextError:
+        except EmptyExtractedTextError as exc:
             # Scanned PDF fallback: try OCR across PDF pages
             if sub_type == SubmissionType.PDF:
                 try:
@@ -732,18 +732,18 @@ async def submit_assignment(
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=_user_message(ocr_err, "Halaman hasil pindaian di PDF tidak dapat dibaca."),
-                    )
+                    ) from ocr_err
             else:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dokumen tidak memuat teks yang dapat diekstrak atau dinilai")
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dokumen tidak memuat teks yang dapat diekstrak atau dinilai") from exc
         except InvalidFormatError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
         except CorruptDocumentError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=_user_message(e, "Gagal memproses dokumen. Pastikan file tidak rusak lalu coba lagi."),
-            )
+            ) from e
 
         if not extracted_content or not extracted_content.strip():
             raise HTTPException(
@@ -899,10 +899,8 @@ async def submit_assignment(
         for p_num, p_key, _, _, _, _ in saved_page_keys:
             if page_ref_keys.get(p_num) == p_key:
                 continue  # stored by the OCR preview: keep it so the student can simply retry
-            try:
+            with contextlib.suppress(Exception):
                 storage.delete_sync(p_key)
-            except Exception:
-                pass
         logger.error(f"Failed to record submission version: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

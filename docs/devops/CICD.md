@@ -20,8 +20,8 @@ Berjalan di setiap pull request (ke branch mana pun), setiap push ke `main`/`mas
 | Job | Isi | Gagal bila |
 |---|---|---|
 | `changes` | Menentukan apakah ada perubahan selain `docs/**` dan `*.md` | tidak pernah gagal |
-| `frontend` | `biome lint`, typecheck, `vitest`, `next build` | salah satu langkah gagal |
-| `backend` | `pytest` dengan service Postgres + pgvector, `mypy` | tes atau tipe gagal |
+| `frontend` | `biome check` (lint + format), typecheck, `vitest`, `next build` | salah satu langkah gagal |
+| `backend` | `ruff check`, `pytest` dengan service Postgres + pgvector, `mypy` | tes atau tipe gagal |
 | `docker` | Build image backend dan frontend (tanpa push) | Dockerfile rusak |
 | `security` | gitleaks (seluruh history), `npm audit --omit=dev --audit-level=high`, `pip-audit` | secret bocor, atau kerentanan HIGH/CRITICAL |
 | `ci-ok` ("CI lulus") | Agregat semua job di atas | ada job gagal atau dibatalkan |
@@ -52,7 +52,7 @@ baru di path lain tetap membuat CI merah.
 | Item | Status |
 |---|---|
 | Sintaks YAML kedua workflow valid, job dan trigger terbaca | PASS (parser YAML lokal) |
-| Langkah frontend setara secara lokal: `npx biome lint`, typecheck, `vitest`, `next build` | PASS |
+| Langkah frontend setara secara lokal: `npx biome check`, typecheck, `vitest`, `next build` | PASS |
 | Langkah backend setara secara lokal: `pytest` (152 lulus) dan `mypy` pada Postgres 16 + pgvector | PASS |
 | `npm audit --omit=dev --audit-level=high` | PASS (0 kerentanan) |
 | `pip-audit -r requirements.txt` (termasuk boto3) | PASS (tidak ada kerentanan diketahui) |

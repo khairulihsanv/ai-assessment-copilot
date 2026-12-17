@@ -10,7 +10,7 @@ from typing import Any
 def mae(ai: Sequence[float], human: Sequence[float]) -> float:
     if not ai or len(ai) != len(human):
         raise ValueError("Daftar nilai harus sama panjang dan tidak kosong.")
-    return sum(abs(a - h) for a, h in zip(ai, human)) / len(ai)
+    return sum(abs(a - h) for a, h in zip(ai, human, strict=True)) / len(ai)
 
 
 def pearson(ai: Sequence[float], human: Sequence[float]) -> float | None:
@@ -22,7 +22,7 @@ def pearson(ai: Sequence[float], human: Sequence[float]) -> float | None:
     vh = sum((h - mh) ** 2 for h in human)
     if va == 0 or vh == 0:
         return None
-    cov = sum((a - ma) * (h - mh) for a, h in zip(ai, human))
+    cov = sum((a - ma) * (h - mh) for a, h in zip(ai, human, strict=True))
     return cov / math.sqrt(va * vh)
 
 
@@ -30,7 +30,7 @@ def within(ai: Sequence[float], human: Sequence[float], points: float = 10.0) ->
     """Share (0-100) of cases where the AI total differs from the human total by at most ``points``."""
     if not ai or len(ai) != len(human):
         raise ValueError("Daftar nilai harus sama panjang dan tidak kosong.")
-    return 100.0 * sum(1 for a, h in zip(ai, human) if abs(a - h) <= points) / len(ai)
+    return 100.0 * sum(1 for a, h in zip(ai, human, strict=True) if abs(a - h) <= points) / len(ai)
 
 
 def summarize(pairs: Sequence[tuple[float, float]]) -> dict[str, Any]:
