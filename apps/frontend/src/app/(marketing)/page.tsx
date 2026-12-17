@@ -1245,8 +1245,8 @@ export default function LandingPage() {
               <span className="lp-runner">Keunggulan</span>
               <h2 className="lp-h2">Fitur Utama Platform</h2>
               <p className="lp-subtext">
-                Tumpukan tugas jadi lebih ringan: AI menyiapkan draf dan kutipan buktinya, Anda tinggal
-                memutuskan.
+                Tumpukan tugas jadi lebih ringan: AI menyiapkan draf dan kutipan buktinya, Anda
+                tinggal memutuskan.
               </p>
             </div>
 

@@ -36,7 +36,7 @@ export async function POST(
     } as RequestInit & { duplex?: string },
   );
 
-  const data = (await res.json().catch(() => ({}))) as any;
+  const data = (await res.json().catch(() => ({}))) as unknown;
   if (!res.ok) {
     return NextResponse.json(
       { error: getErrorMessage(data, "Gagal memproses pemindaian OCR") },

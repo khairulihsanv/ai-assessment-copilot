@@ -61,6 +61,26 @@
 	--color-danger-500: oklch(0.65 0.18 20);
 	--color-danger-600: oklch(0.55 0.18 20);
 
+	/* Type scale (workspace). One family; size, weight and line height carry the hierarchy.
+	   Use text-page for the h1 of a page, text-section for h2, text-body for running text. */
+	--text-caption: 0.75rem;
+	--text-caption--line-height: 1rem;
+	--text-small: 0.8125rem;
+	--text-small--line-height: 1.25rem;
+	--text-body: 0.875rem;
+	--text-body--line-height: 1.375rem;
+	--text-lead: 1rem;
+	--text-lead--line-height: 1.5rem;
+	--text-section: 1.125rem;
+	--text-section--line-height: 1.625rem;
+	--text-page: 1.5rem;
+	--text-page--line-height: 2rem;
+	--text-display: 1.875rem;
+	--text-display--line-height: 2.375rem;
+
+	/* Floating layers only (menus, dialogs, toasts). Panels are separated by borders, not shadows. */
+	--shadow-overlay: 0 12px 32px -8px rgb(17 24 20 / 0.18), 0 2px 6px -2px rgb(17 24 20 / 0.08);
+
 	/* Border radius */
 	--radius-sm: 0.5rem;
 	--radius-md: 0.75rem;
@@ -141,7 +161,7 @@
 	--chart-4: #b58a1e;
 	--chart-5: #0d5c57;
 	--radius: 0.625rem;
-	--sidebar: #f0f0ed;
+	--sidebar: #ffffff;
 	--sidebar-foreground: #111111;
 	--sidebar-primary: #03633e;
 	--sidebar-primary-foreground: #fff;
@@ -154,6 +174,14 @@
 	--evidence: #fbefc4;
 	--evidence-strong: #c9a227;
 	--evidence-active: #f2d36b;
+
+	/* AI draft vs lecturer decision. A draft is amber with a dashed edge, a released or final
+	   score is solid brand green. Nothing else uses these, so the colour alone tells which it is. */
+	--draft-bg: #fbf3e1;
+	--draft-border: #a3761f;
+	--draft-fg: #6b4a0d;
+	--decision-bg: #03633e;
+	--decision-fg: #ffffff;
 
 	/* Status (bg / border / fg) */
 	--success-bg: #e7f3ec;
@@ -251,6 +279,12 @@
 	--evidence-strong: #c9a54a;
 	--evidence-active: #6a5520;
 
+	--draft-bg: #352912;
+	--draft-border: #c9a54a;
+	--draft-fg: #f0d28c;
+	--decision-bg: #5fdca5;
+	--decision-fg: #06281a;
+
 	--success-bg: #16301f;
 	--success-border: #2f5a43;
 	--success-fg: #a5d6b8;
@@ -275,14 +309,14 @@
 	color-scheme: dark;
 }
 
-/* Shape of the pages behind login. Colours are the shared tokens above. */
+/* Shape of the pages behind login. Every rounded-* utility is derived from --radius, so this one
+   value sets the whole scale: controls 5–8px, panels 11–14px, dialogs ~18px. Pills stay for status. */
 body:has([data-workspace]) {
-	--radius: 1rem;
+	--radius: 0.5rem;
 }
-/* The workspace is friendlier than the old workbench: headings a step bolder, one typeface. */
-[data-workspace] :is(h1, h2) {
-	font-weight: 800;
-	letter-spacing: -0.015em;
+[data-workspace] :is(h1, h2, h3) {
+	font-weight: 700;
+	letter-spacing: -0.01em;
 }
 [data-workspace] .font-mono {
 	font-family: inherit;
@@ -591,6 +625,11 @@ mark.evidence sup {
 	--color-evidence: var(--evidence);
 	--color-evidence-strong: var(--evidence-strong);
 	--color-evidence-active: var(--evidence-active);
+	--color-draft-bg: var(--draft-bg);
+	--color-draft-border: var(--draft-border);
+	--color-draft-fg: var(--draft-fg);
+	--color-decision-bg: var(--decision-bg);
+	--color-decision-fg: var(--decision-fg);
 	--color-success-bg: var(--success-bg);
 	--color-success-border: var(--success-border);
 	--color-success-fg: var(--success-fg);
@@ -688,6 +727,12 @@ dialog::backdrop {
 }
 .auth-form button {
 	min-height: 44px;
+}
+/* Touch screens: every button and select is at least 44px tall, whatever its desktop size. */
+@media (pointer: coarse) {
+	[data-workspace] :is([data-slot="button"], select, [role="combobox"]) {
+		min-height: 44px;
+	}
 }
 @media (prefers-reduced-motion: reduce) {
 	html {

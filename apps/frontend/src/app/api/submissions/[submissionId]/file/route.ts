@@ -19,9 +19,12 @@ export async function GET(
   const query = versionId ? `?versionId=${encodeURIComponent(versionId)}` : "";
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/file${query}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/file${query}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
   if (!res.ok) {
     return NextResponse.json({ error: "Berkas tidak ditemukan" }, { status: res.status });
   }

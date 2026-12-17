@@ -275,7 +275,7 @@ def get_rubrics_hub(
 
     classes = (
         db.query(Class)
-        .filter(Class.dosenId == current_user.id, Class.isArchived == False)
+        .filter(Class.dosenId == current_user.id, Class.isArchived.is_(False))
         .order_by(Class.createdAt.desc())
         .all()
     )

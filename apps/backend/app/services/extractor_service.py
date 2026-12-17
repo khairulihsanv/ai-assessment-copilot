@@ -30,7 +30,7 @@ def extract_text_from_pdf(content: bytes) -> str:
     try:
         reader = PdfReader(io.BytesIO(content))
         pages_text: list[str] = []
-        for i, page in enumerate(reader.pages):
+        for page in reader.pages:
             text = page.extract_text() or ""
             if text.strip():
                 pages_text.append(text.strip())
@@ -42,7 +42,7 @@ def extract_text_from_pdf(content: bytes) -> str:
     except (InvalidFormatError, EmptyExtractedTextError):
         raise
     except Exception as e:
-        raise CorruptDocumentError(f"File PDF rusak atau tidak dapat dibaca: {e!s}")
+        raise CorruptDocumentError(f"File PDF rusak atau tidak dapat dibaca: {e!s}") from e
 
 
 def extract_pages_from_pdf(content: bytes) -> list[dict[str, Any]]:
@@ -67,7 +67,7 @@ def extract_pages_from_pdf(content: bytes) -> list[dict[str, Any]]:
     except (InvalidFormatError, EmptyExtractedTextError):
         raise
     except Exception as e:
-        raise CorruptDocumentError(f"File PDF rusak atau tidak dapat dibaca: {e!s}")
+        raise CorruptDocumentError(f"File PDF rusak atau tidak dapat dibaca: {e!s}") from e
 
 
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
@@ -122,7 +122,7 @@ def extract_text_from_docx(content: bytes) -> str:
     except (InvalidFormatError, EmptyExtractedTextError):
         raise
     except Exception as e:
-        raise CorruptDocumentError(f"File DOCX rusak atau tidak dapat dibaca: {e!s}")
+        raise CorruptDocumentError(f"File DOCX rusak atau tidak dapat dibaca: {e!s}") from e
 
 
 def extract_text_from_pptx(content: bytes) -> str:
@@ -152,7 +152,7 @@ def extract_text_from_pptx(content: bytes) -> str:
     except (InvalidFormatError, EmptyExtractedTextError):
         raise
     except Exception as e:
-        raise CorruptDocumentError(f"File PPTX rusak atau tidak dapat dibaca: {e!s}")
+        raise CorruptDocumentError(f"File PPTX rusak atau tidak dapat dibaca: {e!s}") from e
 
 
 def extract_text_from_buffer(content: bytes, file_type: str) -> str:

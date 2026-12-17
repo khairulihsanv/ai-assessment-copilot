@@ -465,13 +465,13 @@ def test_docx_zip_bomb_is_refused_without_expanding():
 
 
 def test_image_decompression_bomb_is_refused():
-    from app.services.ocr_service import ocr_service
+    from app.services.ocr_service import OCRError, ocr_service
 
     # 9000 x 9000 = 81 MP of a single colour: tiny as PNG, refused by Pillow's pixel limit.
     buf = io.BytesIO()
     Image.new("1", (9000, 9000)).save(buf, "PNG")
     assert len(buf.getvalue()) < 2 * 1024 * 1024
-    with pytest.raises(Exception):
+    with pytest.raises(OCRError):
         ocr_service.validate_and_load_image(buf.getvalue())
 
 

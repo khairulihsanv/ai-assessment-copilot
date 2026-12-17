@@ -9,7 +9,7 @@ Status: **PASS** = diperbaiki dan ada tes yang lulus · **PARTIAL** = sebagian �
 
 | ID | Sev | Judul | Status |
 |---|---|---|---|
-| SEC-01 | CRITICAL | Kata sandi database Neon ada di repo publik (`scratch/test-speed.js`, juga di history) | **BLOCKED** — pemilik wajib reset kata sandi |
+| SEC-01 | CRITICAL | Kata sandi database Neon ada di repo publik (`scratch/test-speed.js`, juga di history) | **DITUTUP** 14 Des 2026 — pemilik mereset kata sandi; nilai di history tidak berlaku lagi |
 | SEC-02 | CRITICAL | Next.js rentan | PASS (Sesi 2, Next 16.4.6; `npm audit --omit=dev` 0 kerentanan) |
 | SEC-03 | HIGH | dompurify/zod/shadcn rentan | PASS (Sesi 2) |
 | SEC-04 | HIGH | Tanpa batas laju selain login | PASS |
@@ -32,16 +32,19 @@ Status: **PASS** = diperbaiki dan ada tes yang lulus · **PARTIAL** = sebagian �
 | **SEC-21** | LOW | Pesan exception mentah (path, URL internal) diteruskan ke pengguna | PASS (baru) |
 | **SEC-22** | LOW | Token kedaluwarsa masih diterima sampai 60 detik (leeway jam juga berlaku untuk `exp`) | PASS (baru, ditemukan E2E) |
 
-Semua CRITICAL/HIGH yang bisa diperbaiki dari kode sudah diperbaiki dan dites. SEC-01 hanya bisa ditutup oleh pemilik (rotasi kredensial).
+Semua CRITICAL/HIGH yang bisa diperbaiki dari kode sudah diperbaiki dan dites. SEC-01 ditutup oleh pemilik dengan rotasi kredensial (14 Desember 2026).
 
-## ⚠️ PERLU TINDAKAN PEMILIK — SEC-01 (CRITICAL)
+## SEC-01 (CRITICAL) — ditutup 14 Desember 2026
 
 - **Bukti**: `git grep "neon.tech" HEAD` → `scratch/test-speed.js:7` berisi URL `postgresql://<user>:<password>@ep-raspy-base-…-pooler…neon.tech/neondb`. Juga ada di history sejak commit `c5010a8`.
 - gitleaks 8.30.0 dengan aturan bawaan murni (tanpa allowlist repo) tidak menandai baris ini karena bentuk URL-nya tidak cocok dengan aturan bawaan. Jadi "no leaks found" **bukan** bukti aman. Pemeriksaan dilakukan manual dengan `git log --all -S neon.tech`.
 - **Tindakan**:
   1. Reset kata sandi role database di konsol Neon. Ini satu-satunya perbaikan yang efektif, karena history tidak ditulis ulang (sesuai aturan).
   2. Perbarui `DATABASE_URL` di Vercel/Render.
-  3. Setelah itu, `scratch/` dihapus dari tree (lihat `docs/maintenance/REPOSITORY_CLEANUP.md`) dan allowlist SEC-01 di `.gitleaks.toml` dibuang.
+  3. `scratch/` sudah dilepas dari tree di Sesi 5.
+- **Penutupan (14 Desember 2026)**: pemilik mereset kata sandi role `neondb_owner` di konsol Neon dan menyimpan connection string baru di Vercel (`DATABASE_URL`, jenis Secret). Kata sandi baru diperiksa berbeda dari nilai di history (pencarian `git log --all -p`, tanpa menampilkan nilainya). Bahwa kata sandi lama ditolak Neon **NOT TESTED** dari sesi ini (host Neon tidak dapat dijangkau sandbox); ini berdasarkan konfirmasi pemilik.
+- History juga memuat connection string untuk role `postgres`. Bila role itu ada di project Neon, kata sandinya perlu direset juga.
+- Allowlist SEC-01 di `.gitleaks.toml` **dipertahankan**: CI memindai seluruh history yang tidak boleh ditulis ulang, jadi tanpa allowlist job gitleaks selalu gagal. Keterangannya diperbarui.
 - Hasil gitleaks lain (aturan bawaan, 71 commit): 2 temuan `generic-api-key`, keduanya **false positive** — string palsu di tes (`tests/test_production_readiness.py:123` "jawaban rahasia" untuk tes log; `tests/test_access_control.py:74` nilai `answerKey` fixture).
 
 ## Rincian perbaikan
@@ -125,7 +128,7 @@ Handler global `FileNotFoundError` → 404 "Berkas tidak ditemukan di penyimpana
 
 ## Risiko sisa
 
-1. **SEC-01** tetap terbuka sampai kata sandi Neon direset. History tidak ditulis ulang.
+1. **SEC-01** ditutup dengan rotasi kata sandi. Nilai lama tetap terbaca di history publik, tetapi tidak berlaku lagi. Periksa role `postgres` (lihat atas).
 2. **Container root (SEC-15)**: tidak diubah. Disk Render `/var/data/storage` dan volume Docker yang ada dimiliki root, sehingga `USER` non-root bisa gagal menulis, dan Docker tidak dapat diuji di sandbox. Langkah aman:
    1. Tambah `RUN useradd -u 10001 app && chown -R app /app`.
    2. Ubah kepemilikan volume (`chown -R 10001 /var/data/storage`) sekali.

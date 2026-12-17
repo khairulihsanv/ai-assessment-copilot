@@ -5,7 +5,6 @@ import { cn } from "@/shared/utils";
 
 function Label({ className, ...props }: React.ComponentProps<"label">) {
   return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: Base component wrapper
     <label
       data-slot="label"
       className={cn(

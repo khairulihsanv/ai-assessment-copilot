@@ -9,11 +9,16 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
   const createdUsers: string[] = [];
   let reviewPath = "";
   let newTaskPath = "";
-  const emptyTeacherEmail = `ui-empty-dosen-${Date.now()}@test.local`;
-  const emptyStudentEmail = `ui-empty-student-${Date.now()}@test.local`;
+  let openTaskTitle = "";
+  const stamp = Date.now();
+  // Akun khusus spec ini: batas login (10/menit per IP + email) tidak terpakai oleh spec lain.
+  const teacherEmail = `ui-dosen-${stamp}@test.local`;
+  const studentEmail = `ui-mhs-${stamp}@test.local`;
+  const emptyTeacherEmail = `ui-empty-dosen-${stamp}@test.local`;
+  const emptyStudentEmail = `ui-empty-student-${stamp}@test.local`;
   const authenticatedSessions = new Map<string, Awaited<ReturnType<BrowserContext["cookies"]>>>();
 
-  async function login(page: Page, email = "dosen_a@test.local") {
+  async function login(page: Page, email = teacherEmail) {
     const cookies = authenticatedSessions.get(email);
     if (cookies) {
       // Reuse a real UI login for presentation tests without exhausting the login rate limit.
@@ -32,20 +37,31 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     authenticatedSessions.set(email, await page.context().cookies());
   }
 
+  // Nilai token --foreground dan --card/--popover di globals.css (terang, gelap).
+  const FOREGROUND = { light: "rgb(17, 17, 17)", dark: "rgb(237, 244, 239)" };
+  const SURFACE = { light: "rgb(255, 255, 255)", dark: "rgb(25, 35, 30)" };
+
+  const noOverflow = (page: Page) =>
+    page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
   test.beforeAll(async () => {
     const url = requireTestDatabaseUrl(process.env.TEST_DATABASE_URL);
     prisma = new PrismaClient({ datasources: { db: { url } } });
-    const teacher = await prisma.user.findUniqueOrThrow({ where: { email: "dosen_a@test.local" } });
-    for (const [email, role] of [
-      [emptyTeacherEmail, Role.DOSEN],
-      [emptyStudentEmail, Role.MAHASISWA],
+    const { passwordHash } = await prisma.user.findUniqueOrThrow({
+      where: { email: "dosen_a@test.local" },
+    });
+    const ids: Record<string, string> = {};
+    for (const [email, role, name] of [
+      [teacherEmail, Role.DOSEN, "Dosen Tampilan"],
+      [studentEmail, Role.MAHASISWA, "Sinta Maharani"],
+      [emptyTeacherEmail, Role.DOSEN, "Pengguna Tanpa Data"],
+      [emptyStudentEmail, Role.MAHASISWA, "Pengguna Tanpa Data"],
     ] as const) {
-      const user = await prisma.user.create({
-        data: { email, role, name: "Pengguna Tanpa Data", passwordHash: teacher.passwordHash },
-      });
+      const user = await prisma.user.create({ data: { email, role, name, passwordHash } });
       createdUsers.push(user.id);
+      ids[email] = user.id;
     }
-    const suffix = Date.now().toString(36);
+    const suffix = stamp.toString(36);
     for (const [index, className, studentName] of [
       [0, "Analisis dan Perancangan Sistem", "Nadia Putri"],
       [1, "Basis Data dan Manajemen Informasi", "Raka Pratama"],
@@ -54,7 +70,7 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
         data: {
           name: className,
           subject: index ? "Sistem Informasi · Kelas B" : "Rekayasa Perangkat Lunak · Kelas A",
-          dosenId: teacher.id,
+          dosenId: ids[teacherEmail],
           enrollmentKey: `UI-${suffix}-${index}`,
         },
       });
@@ -64,7 +80,7 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
           email: `dashboard-${suffix}-${index}@test.local`,
           name: studentName,
           role: Role.MAHASISWA,
-          passwordHash: teacher.passwordHash,
+          passwordHash,
         },
       });
       createdUsers.push(student.id);
@@ -101,6 +117,9 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
       if (index === 0) {
         reviewPath = `/classes/${cls.id}/assignments/${assignment.id}/submissions/${submission.id}`;
         newTaskPath = `/classes/${cls.id}/assignments/new`;
+        openTaskTitle = assignment.title;
+        // Mahasiswa fixture terdaftar di kelas ini tetapi belum mengumpulkan.
+        await prisma.enrollment.create({ data: { classId: cls.id, userId: ids[studentEmail] } });
       }
     }
   });
@@ -115,25 +134,37 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     }
   });
 
-  test("pencarian dan filter tidak mengubah tujuan review jawaban", async ({ page }) => {
+  test("antrean perlu dinilai membawa dosen ke review jawaban dalam satu klik", async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize({ width: 1440, height: 900 });
     await login(page);
     const dashboard = page.locator("[data-dosen-dashboard]");
-    await expect(dashboard.getByRole("heading", { name: "Antrean koreksi" })).toBeVisible();
-    await expect(dashboard.getByRole("heading", { name: "Nadia Putri" })).toBeVisible();
-    await page.getByLabel("Cari mahasiswa atau tugas").fill("Nadia");
-    await expect(dashboard.getByRole("heading", { name: "Raka Pratama" })).toHaveCount(0);
-    await expect(dashboard.locator(`a[href='${reviewPath}']`)).toBeVisible();
-    await page
-      .getByLabel("Filter kelas")
-      .selectOption({ label: "Basis Data dan Manajemen Informasi" });
-    await expect(page.getByRole("status")).toContainText("Tidak ada hasil yang cocok");
-    await page.getByRole("button", { name: "Hapus filter" }).click();
-    await expect(dashboard.getByRole("heading", { name: "Raka Pratama" })).toBeVisible();
-    await dashboard.locator(`a[href='${reviewPath}']`).click();
+    await expect(dashboard.getByRole("heading", { name: "Perlu dinilai" })).toBeVisible();
+    const queue = dashboard.getByRole("table");
+    await expect(queue.getByRole("columnheader")).toHaveText([
+      "Mahasiswa",
+      "Tugas",
+      "Masuk",
+      "Draf",
+      "Aksi",
+    ]);
+    await expect(queue.getByRole("row", { name: /Nadia Putri/ })).toContainText(
+      "Analisis dan Perancangan Sistem",
+    );
+    await expect(queue.getByRole("row", { name: /Raka Pratama/ })).toBeVisible();
+    await expect(queue.getByText("Belum ada draf").first()).toBeVisible();
+    const review = queue.getByRole("link", {
+      name: "Tinjau jawaban Nadia Putri untuk Analisis Kebutuhan Sistem Perpustakaan",
+    });
+    await expect(review).toHaveAttribute("href", reviewPath);
+    await review.click();
     await expect(page).toHaveURL(new RegExp(`${reviewPath}$`));
-    await expect(page.locator("#main-content")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
+      "Tinjau jawaban",
+    );
     expect(errors).toEqual([]);
   });
 
@@ -147,22 +178,24 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     await expect(dialog).not.toBeVisible();
     await expect(trigger).toBeFocused();
     await trigger.click();
-    await dialog.getByRole("link", { name: "Analisis dan Perancangan Sistem" }).click();
+    await dialog.getByRole("link", { name: /Analisis dan Perancangan Sistem/ }).click();
     await expect(page).toHaveURL(new RegExp(`${newTaskPath}$`));
-    await expect(page.getByRole("heading", { name: "Buat Tugas Baru" })).toBeVisible();
+    await expect(page.locator("#main-content h1")).toBeVisible();
   });
 
-  test("desktop, tablet, dan mobile tidak overflow; navigasi mobile berfungsi", async ({
+  test("dashboard dosen tidak overflow dari 1440 sampai 360 px; antrean jadi kartu di ponsel", async ({
     page,
   }, testInfo) => {
     await login(page);
-    for (const width of [1440, 768, 390]) {
-      await page.setViewportSize({ width, height: 960 });
-      await expect(page.getByRole("heading", { name: "Antrean koreksi" })).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      expect(overflow, `Horizontal overflow pada ${width}px`).toBe(false);
+    const dashboard = page.locator("[data-dosen-dashboard]");
+    for (const width of [1440, 1180, 768, 390, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(dashboard.getByRole("heading", { name: "Perlu dinilai" })).toBeVisible();
+      expect(await noOverflow(page), `Horizontal overflow pada ${width}px`).toBe(true);
+      await expect(dashboard.getByRole("table")).toHaveCount(width >= 768 ? 1 : 0);
+      await expect(
+        dashboard.getByRole("link", { name: /Tinjau jawaban Nadia Putri/ }),
+      ).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath(`dashboard-${width}.png`),
         fullPage: true,
@@ -171,61 +204,46 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     }
     await page.getByRole("button", { name: "Gunakan tema gelap" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.locator("[data-dosen-dashboard]")).toHaveCSS("color", "rgb(241, 245, 249)");
+    expect(await noOverflow(page)).toBe(true);
     await page.screenshot({
-      path: testInfo.outputPath("dashboard-dark-390.png"),
+      path: testInfo.outputPath("dashboard-dark-360.png"),
       fullPage: true,
       animations: "disabled",
     });
     await page.getByRole("button", { name: "Gunakan tema terang" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await page.getByRole("button", { name: "Buka navigasi" }).click();
-    const navigation = page.getByRole("dialog", { name: "Navigasi Dexa Assessment" });
-    await expect(navigation).toBeVisible();
-    await navigation.getByRole("link", { name: "Kelas Kuliah" }).click();
-    await expect(page).toHaveURL(/\/classes$/);
-    await expect(navigation).not.toBeVisible();
-    await expect(page.getByRole("heading", { name: "Kelas Anda" })).toBeVisible();
   });
 
-  test("dashboard mahasiswa tetap memakai alur dan tampilan semula", async ({ page }) => {
-    await login(page, "mhs_a@test.local");
-    await expect(page.getByRole("heading", { name: "Halo, Mahasiswa A Pratama." })).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Tugas yang perlu diperhatikan" }),
-    ).toBeVisible();
+  test("dashboard mahasiswa menampilkan status dan tenggat setiap tugas", async ({ page }) => {
+    await login(page, studentEmail);
+    await expect(page.locator("#main-content h1")).toContainText("Sinta Maharani");
     await expect(page.locator("[data-dosen-dashboard]")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Buat tugas", exact: true })).toHaveCount(0);
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
-    ).toBe(false);
+    const tasks = page.getByRole("region", { name: "Tugas" });
+    const task = tasks.getByRole("listitem").filter({ hasText: openTaskTitle });
+    await expect(task).toContainText("Belum dikumpulkan");
+    await expect(task).toContainText("hari lagi");
+    await expect(task.getByRole("link", { name: `Kumpulkan: ${openTaskTitle}` })).toBeVisible();
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await noOverflow(page), `Horizontal overflow pada ${width}px`).toBe(true);
+    }
+    await task.getByRole("link", { name: `Kumpulkan: ${openTaskTitle}` }).click();
+    await expect(page).toHaveURL(/\/classes\/[^/]+\/assignments\/[^/]+$/);
   });
 
-  test("sidebar mengikuti tema, hamburger di header, dan navigasi tetap bekerja saat diciutkan", async ({
+  test("sidebar berlabel, rail ikon, dan breadcrumb mengikuti halaman dan tema", async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await login(page);
     const sidebar = page.locator("[data-workspace-sidebar]");
-    const brand = sidebar.getByRole("link", { name: "Dexa Assessment — Ringkasan" });
-    const collapse = sidebar.getByRole("button", { name: "Ciutkan sidebar" });
-    const brandBounds = await brand.boundingBox();
-    const toggleBounds = await collapse.boundingBox();
-    expect(brandBounds).not.toBeNull();
-    expect(toggleBounds).not.toBeNull();
-    expect(toggleBounds!.x).toBeGreaterThanOrEqual(brandBounds!.x + brandBounds!.width);
-    expect(Math.abs(toggleBounds!.y - brandBounds!.y)).toBeLessThan(12);
-    await expect(collapse).toHaveAttribute("aria-expanded", "true");
-    await expect(sidebar.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute(
+    await expect(sidebar.getByRole("link", { name: "Dexa Assessment — Beranda" })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Beranda", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await page.screenshot({
-      path: testInfo.outputPath("sidebar-light-desktop.png"),
-      fullPage: true,
-      animations: "disabled",
-    });
+    await expect(sidebar.getByRole("button", { name: "Keluar dari akun" })).toBeVisible();
 
     await page.getByRole("button", { name: "Gunakan tema gelap" }).click();
     const darkSidebar = await sidebar.evaluate((element) => {
@@ -255,48 +273,30 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     expect(darkSidebar.background).toBeLessThan(0.1);
     expect(darkSidebar.contrast).toBeGreaterThanOrEqual(4.5);
     await page.screenshot({
-      path: testInfo.outputPath("sidebar-dark-desktop.png"),
-      fullPage: true,
+      path: testInfo.outputPath("sidebar-dark-1440.png"),
       animations: "disabled",
     });
 
-    await collapse.click();
-    await expect(sidebar).toHaveAttribute("data-collapsed", "true");
-    await expect(sidebar.getByRole("button", { name: "Perluas sidebar" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    await page.screenshot({
-      path: testInfo.outputPath("sidebar-dark-collapsed.png"),
-      fullPage: true,
-      animations: "disabled",
-    });
-    await sidebar.getByRole("link", { name: "Kelas Kuliah" }).click();
+    // 1024–1279 px: rail ikon dengan keterangan; nama tautan tetap sama.
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(sidebar).toBeVisible();
+    expect((await sidebar.boundingBox())?.width).toBeLessThan(100);
+    await sidebar.getByRole("link", { name: "Kelas", exact: true }).click();
     await expect(page).toHaveURL(/\/classes$/);
-    await expect(sidebar.getByRole("link", { name: "Kelas Kuliah" })).toHaveAttribute(
+    await expect(sidebar.getByRole("link", { name: "Kelas", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await expect(sidebar.getByRole("button", { name: "Perluas sidebar" })).toBeVisible();
-    await sidebar.getByRole("button", { name: "Perluas sidebar" }).click();
-    await expect(sidebar).toHaveAttribute("data-collapsed", "false");
+    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(breadcrumb.locator("[aria-current=page]")).toHaveText("Kelas");
+    await page.screenshot({
+      path: testInfo.outputPath("rail-dark-1180.png"),
+      animations: "disabled",
+    });
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("heading", { name: "Kelas Anda" })).toBeVisible();
-    await expect(page.locator("[data-workspace]")).toHaveCSS("background-color", "rgb(11, 18, 32)");
-    await page.screenshot({
-      path: testInfo.outputPath("classes-dark-desktop.png"),
-      fullPage: true,
-      animations: "disabled",
-    });
     await page.getByRole("button", { name: "Gunakan tema terang" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect(sidebar).not.toHaveCSS("background-color", "rgb(255, 255, 255)");
-    await page.screenshot({
-      path: testInfo.outputPath("classes-light-desktop.png"),
-      fullPage: true,
-      animations: "disabled",
-    });
   });
 
   test("drawer mobile mengikuti tema dan melepas fokus serta scroll lock setelah ditutup atau diresize", async ({
@@ -304,18 +304,19 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await login(page);
+    await expect(page.locator("[data-workspace-sidebar]")).toBeHidden();
     const trigger = page.getByRole("button", { name: "Buka navigasi" });
     const navigation = page.getByRole("dialog", { name: "Navigasi Dexa Assessment" });
     await page.getByRole("button", { name: "Gunakan tema gelap" }).click();
     await trigger.click();
     await expect(navigation).toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await expect(navigation.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute(
+    await expect(navigation.getByRole("link", { name: "Beranda", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
     await page.screenshot({
-      path: testInfo.outputPath("sidebar-dark-mobile.png"),
+      path: testInfo.outputPath("drawer-dark-390.png"),
       animations: "disabled",
     });
     await page.keyboard.press("Escape");
@@ -325,38 +326,36 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
     await page.getByRole("button", { name: "Gunakan tema terang" }).click();
     await trigger.click();
+    await navigation.getByRole("link", { name: "Kelas", exact: true }).click();
+    await expect(page).toHaveURL(/\/classes$/);
+    await expect(navigation).not.toBeVisible();
+    await trigger.click();
     await expect(navigation).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath("sidebar-light-mobile.png"),
-      animations: "disabled",
-    });
     await page.setViewportSize({ width: 1440, height: 960 });
     await expect(navigation).not.toBeVisible();
     await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
     await expect(page.locator("[data-workspace-sidebar]")).toBeVisible();
     await page
       .locator("[data-workspace-sidebar]")
-      .getByRole("link", { name: "Pengaturan Akun" })
+      .getByRole("link", { name: "Pengaturan", exact: true })
       .click();
     await expect(page).toHaveURL(/\/settings$/);
   });
 
-  test("sidebar mahasiswa mempertahankan menu sesuai peran dalam kedua tema", async ({ page }) => {
-    await login(page, "mhs_a@test.local");
+  test("sidebar mahasiswa hanya memuat menu sesuai peran", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await login(page, studentEmail);
     const sidebar = page.locator("[data-workspace-sidebar]");
-    await expect(sidebar.getByRole("link", { name: "Riwayat Nilai" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Koreksi & Asesmen AI" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Gunakan tema gelap" }).click();
-    await expect(page.locator("[data-workspace]")).toHaveCSS("background-color", "rgb(11, 18, 32)");
-    await sidebar.getByRole("button", { name: "Ciutkan sidebar" }).click();
-    await sidebar.getByRole("link", { name: "Riwayat Nilai" }).click();
+    await expect(sidebar.getByRole("link", { name: "Nilai", exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Koreksi", exact: true })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: "Rubrik", exact: true })).toHaveCount(0);
+    await expect(sidebar).toContainText("Ruang belajar");
+    await sidebar.getByRole("link", { name: "Nilai", exact: true }).click();
     await expect(page).toHaveURL(/\/grades$/);
-    await expect(sidebar.getByRole("link", { name: "Riwayat Nilai" })).toHaveAttribute(
+    await expect(sidebar.getByRole("link", { name: "Nilai", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await page.getByRole("button", { name: "Gunakan tema terang" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 
   test("halaman ruang kerja dosen konsisten pada tema terang dan gelap tanpa overflow", async ({
@@ -378,10 +377,7 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
       ]) {
         await page.goto(`/${route}`);
         await expect(page.locator("#main-content h1")).toBeVisible();
-        await expect(page.locator("#main-content h1")).toHaveCSS(
-          "color",
-          theme === "dark" ? "rgb(241, 245, 249)" : "rgb(17, 24, 39)",
-        );
+        await expect(page.locator("#main-content h1")).toHaveCSS("color", FOREGROUND[theme]);
         for (const width of [1440, 390]) {
           await page.setViewportSize({ width, height: 960 });
           expect(
@@ -406,7 +402,7 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     const classId = newTaskPath.split("/")[2];
     for (const theme of ["light", "dark"] as const) {
       if (theme === "dark") await page.getByRole("button", { name: "Gunakan tema gelap" }).click();
-      const background = theme === "dark" ? "rgb(21, 34, 56)" : "rgb(255, 255, 255)";
+      const background = SURFACE[theme];
       await page.goto("/classes");
       const createClass = page
         .getByRole("button", { name: "Buat Kelas Baru", exact: true })
@@ -502,7 +498,7 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     for (const route of ["grades", "copilot", "assignments", "settings", "classes"]) {
       await page.goto(`/${route}`);
       await expect(page.locator("#main-content h1")).toBeVisible();
-      await expect(page.locator("#main-content h1")).toHaveCSS("color", "rgb(241, 245, 249)");
+      await expect(page.locator("#main-content h1")).toHaveCSS("color", FOREGROUND.dark);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
         route,
@@ -520,7 +516,7 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "Buat Tugas Baru", exact: true });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveCSS("background-color", "rgb(21, 34, 56)");
+    await expect(dialog).toHaveCSS("background-color", SURFACE.dark);
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");

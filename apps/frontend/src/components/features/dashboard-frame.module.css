@@ -5,21 +5,14 @@
 }
 .frame { display: flex; min-height: 100dvh; }
 .column { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.content { flex: 1; width: 100%; max-width: 1400px; margin-inline: auto; padding: 8px 16px 32px; }
+/* 1360px keeps tables readable on wide screens without lines running 2000px long. */
+.content { flex: 1; width: 100%; max-width: 1360px; margin-inline: auto; padding: 20px 16px 40px; }
 .workspace :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 @media (min-width: 640px) {
-  .content { padding: 12px 24px 40px; }
+  .content { padding: 24px 24px 48px; }
 }
 
 @media (min-width: 1024px) {
-  /* The whole workspace sits inside one rounded frame; the rail colour runs its full height. */
-  .workspace { padding: 14px; background: var(--workspace-outer); }
-  .frame {
-    min-height: calc(100dvh - 28px);
-    overflow: clip;
-    border-radius: 28px;
-    background: linear-gradient(90deg, var(--sidebar) 86px, var(--background) 86px);
-  }
-  .content { padding: 12px 32px 40px; }
+  .content { padding: 28px 32px 56px; }
 }

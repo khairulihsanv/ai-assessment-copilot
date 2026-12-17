@@ -408,8 +408,9 @@ def test_ocr_vision_can_be_switched_off_and_on_from_the_database(db_session, mon
 
 @pytest.mark.asyncio
 async def test_vision_call_uses_saved_model_and_records_usage(db_session, monkeypatch):
-    from PIL import Image
     import io
+
+    from PIL import Image
 
     monkeypatch.setattr(settings, "OCR_VISION_PROVIDER", "ollama")
     db_session.add(AISetting(use_case="OCR_VISION", model="vlm-admin"))
@@ -583,6 +584,6 @@ async def test_evaluation_records_prompt_version_provider_model_and_guards_outpu
     config = result["evaluatorConfig"]
     assert config["promptVersion"] == PROMPT_VERSION
     assert (config["provider"], config["model"], config["useCase"]) == ("ollama", "model-admin", "GRADING")
-    for pc, criterion in zip(result["response"]["perCriterion"], CRITERIA):
+    for pc, criterion in zip(result["response"]["perCriterion"], CRITERIA, strict=True):
         assert 0 <= pc["score"] <= criterion["maxScore"]
         assert all(e["quote"] != "kalimat karangan yang tidak ada di jawaban" for e in pc["evidence"])

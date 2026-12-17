@@ -8,7 +8,6 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.logging_config import RequestLogMiddleware, configure_logging
-from app.security.body_limit import BodySizeLimitMiddleware
 from app.routers import (
     admin_ai_router,
     ai_router,
@@ -24,6 +23,7 @@ from app.routers import (
     rubrics_router,
     submissions_router,
 )
+from app.security.body_limit import BodySizeLimitMiddleware
 from app.services import grading_jobs, job_recovery
 
 configure_logging()

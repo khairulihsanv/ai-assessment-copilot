@@ -134,19 +134,18 @@ def _authenticate(
         )
 
     scope = payload.get("scope")
-    if scope is not None:
-        # A ticket opens one kind of upload on one path and nothing else.
-        if not (
-            upload_purpose is not None
-            and scope == UPLOAD_SCOPE
-            and payload.get("purpose") == upload_purpose
-            and payload.get("path") == request.url.path
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token unggah tidak berlaku untuk permintaan ini",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    # A ticket opens one kind of upload on one path and nothing else.
+    if scope is not None and not (
+        upload_purpose is not None
+        and scope == UPLOAD_SCOPE
+        and payload.get("purpose") == upload_purpose
+        and payload.get("path") == request.url.path
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token unggah tidak berlaku untuk permintaan ini",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     user_id = payload.get("sub") or payload.get("id")
     if not user_id:

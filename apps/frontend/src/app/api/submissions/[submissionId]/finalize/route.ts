@@ -21,14 +21,17 @@ export async function POST(
   const token = signInternalToken(session.user);
   const body = await request.text();
 
-  const res = await forwardToBackend(`${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/finalize`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/submissions/${encodeURIComponent(submissionId)}/finalize`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body,
     },
-    body,
-  });
+  );
 
   const data = await res.json();
   if (!res.ok) return NextResponse.json(data, { status: res.status });

@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cla
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  const data = (await res.json()) as any;
+  const data = (await res.json()) as unknown;
   if (!res.ok)
     return NextResponse.json(
       { error: getErrorMessage(data, "Failed to fetch class") },
@@ -51,7 +51,7 @@ export async function PATCH(
     body,
   });
 
-  const data = (await res.json()) as any;
+  const data = (await res.json()) as unknown;
   if (!res.ok)
     return NextResponse.json(
       { error: getErrorMessage(data, "Failed to update class") },
@@ -78,7 +78,7 @@ export async function DELETE(
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  const data = (await res.json()) as any;
+  const data = (await res.json()) as unknown;
   if (!res.ok)
     return NextResponse.json(
       { error: getErrorMessage(data, "Failed to delete class") },

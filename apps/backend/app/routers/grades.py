@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy.orm import Session, joinedload, load_only, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.models.enums import Role
 from app.models.models import Assignment, Class, EvaluationRun, GradeRevision, Submission, SubmissionVersion, User
-from app.security.dependencies import get_current_user
 from app.routers.pagination import Page, apply_page, page_params
+from app.security.dependencies import get_current_user
 
 grades_router = APIRouter(tags=["grades"])
 

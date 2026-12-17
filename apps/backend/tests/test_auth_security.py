@@ -1,10 +1,9 @@
 from datetime import UTC, datetime, timedelta
+
 import jwt
-import pytest
 from fastapi import status
 
 from app.config import settings
-from app.models.enums import Role
 from app.models.models import User
 from app.security.passwords import hash_password, verify_password
 from app.security.tokens import create_access_token, decode_access_token

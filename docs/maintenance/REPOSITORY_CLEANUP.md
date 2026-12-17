@@ -85,7 +85,7 @@ Folder besar dan dokumen tidak dihapus tanpa izin. Urutan di bawah aman dikerjak
 
 ### B7. Setelah SEC-01 ditutup (kata sandi Neon sudah direset)
 
-Hapus blok allowlist SEC-01 di `.gitleaks.toml`. History tetap berisi kata sandi lama, tetapi sudah tidak berlaku.
+~~Hapus blok allowlist SEC-01 di `.gitleaks.toml`.~~ **Dibatalkan.** CI memindai seluruh history, yang tidak boleh ditulis ulang, jadi menghapus blok itu membuat job gitleaks selalu gagal. Setelah reset kata sandi (14 Desember 2026), blok itu dipertahankan dan keterangannya diperbarui.
 
 ## Cara menyetujui
 

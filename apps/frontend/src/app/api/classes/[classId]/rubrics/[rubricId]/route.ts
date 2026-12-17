@@ -16,9 +16,12 @@ export async function GET(
   const { classId, rubricId } = await params;
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}/rubrics/${encodeURIComponent(rubricId)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/rubrics/${encodeURIComponent(rubricId)}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   const data = await res.json();
   if (!res.ok)
@@ -42,10 +45,13 @@ export async function DELETE(
   const { classId, rubricId } = await params;
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}/rubrics/${encodeURIComponent(rubricId)}`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/rubrics/${encodeURIComponent(rubricId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   const data = await res.json();
   if (!res.ok)
@@ -70,14 +76,17 @@ export async function PUT(
   const token = signInternalToken(session.user);
   const body = await request.text();
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}/rubrics/${encodeURIComponent(rubricId)}`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/rubrics/${encodeURIComponent(rubricId)}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body,
     },
-    body,
-  });
+  );
 
   const data = await res.json();
   if (!res.ok)

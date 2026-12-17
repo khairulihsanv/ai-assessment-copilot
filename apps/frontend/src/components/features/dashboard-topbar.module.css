@@ -7,30 +7,40 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 64px;
-  padding: 10px 16px;
-  background: var(--topbar-bg);
+  min-height: 56px;
+  padding: 6px 12px 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: var(--foreground);
 }
-.leading { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+.leading { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
 
-.breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 500; }
-.breadcrumb a { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.breadcrumb a:hover { text-decoration: underline; }
-.workspaceLabel { color: var(--muted-foreground); white-space: nowrap; }
-.workspaceChevron { flex-shrink: 0; color: var(--muted-foreground); }
-.detail { display: flex; flex-shrink: 0; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
+.breadcrumb { min-width: 0; font-size: 13px; }
+.breadcrumb ol { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.breadcrumb li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.breadcrumb a { overflow: hidden; min-width: 0; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumb a:hover { color: var(--foreground); text-decoration: underline; }
+.breadcrumb [aria-current="page"] { overflow: hidden; color: var(--foreground); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chevron { flex-shrink: 0; color: var(--muted-foreground); }
 
-.accountActions { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
-.iconButton { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; color: var(--muted-foreground); cursor: pointer; }
+.accountActions { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.iconButton { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; color: var(--muted-foreground); cursor: pointer; }
 .iconButton:hover { background: var(--muted); color: var(--foreground); }
-.accountLink { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font-size: 12px; font-weight: 800; }
+.accountLink { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; }
+.accountLink > span { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--secondary); color: var(--secondary-foreground); font-size: 12px; font-weight: 700; }
+.accountLink:hover > span { outline: 2px solid var(--border-strong); }
 .mobileTrigger { display: flex; }
 
 @media (min-width: 1024px) {
-  .topbar { padding: 12px 32px; }
+  .topbar { padding: 6px 24px 6px 32px; }
   .mobileTrigger { display: none; }
 }
+/* The sidebar already names the account on wide screens. */
+@media (min-width: 1280px) {
+  .accountLink { display: none; }
+}
 @media (max-width: 479px) {
-  .detail, .workspaceLabel, .workspaceChevron { display: none; }
+  .breadcrumb li:not(:last-child) { display: none; }
 }

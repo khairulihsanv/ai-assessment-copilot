@@ -85,16 +85,3 @@ export async function auth(): Promise<Session | null> {
     return null;
   }
 }
-
-export async function signIn(_provider?: string, _options?: Record<string, any>) {
-  throw new Error("Gunakan API /api/auth/login untuk autentikasi");
-}
-
-export async function signOut(_options?: Record<string, any>) {
-  throw new Error("Gunakan API /api/auth/logout untuk keluar");
-}
-
-export const handlers = {
-  GET: async () => new Response(JSON.stringify({ status: "active" }), { status: 200 }),
-  POST: async () => new Response(JSON.stringify({ status: "active" }), { status: 200 }),
-};

@@ -3,14 +3,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.enums import Role
 from app.models.models import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
-from app.config import settings
 from app.security.dependencies import get_current_user, login_rate_limiter
-from app.security.rate_limit import rate_limit
 from app.security.passwords import hash_password, verify_password
+from app.security.rate_limit import rate_limit
 from app.security.tokens import create_access_token
 
 logger = logging.getLogger("auth")
@@ -49,7 +49,7 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Gangguan koneksi database. Silakan coba sesaat lagi.",
-        )
+        ) from e
 
     if not user:
         logger.info("Failed login attempt: account not found for %s", _mask_email(req.email))
@@ -140,7 +140,7 @@ def register(req: RegisterRequest, response: Response, db: Session = Depends(get
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Gagal memproses pendaftaran. Periksa koneksi database Anda.",
-        )
+        ) from e
 
     token = create_access_token({
         "sub": new_user.id,

@@ -1,0 +1,22 @@
+# Lint Python backend. Dijalankan di CI: `ruff check app tests scripts`.
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E", "F", "B", "I", "UP", "SIM"]
+ignore = [
+  "E501",   # panjang baris diatur formatter, bukan linter
+  "UP042",  # StrEnum mengubah perilaku str() pada enum yang sudah dipakai di API
+]
+
+[lint.flake8-bugbear]
+# Pola standar FastAPI: dependensi dideklarasikan sebagai nilai bawaan parameter.
+extend-immutable-calls = [
+  "fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body",
+  "fastapi.File", "fastapi.Form", "fastapi.Header", "fastapi.Cookie", "fastapi.Security",
+  "app.security.dependencies.upload_user",  # pabrik dependensi, dipanggil sekali saat route didaftarkan
+]
+
+[lint.per-file-ignores]
+# conftest mengisi variabel lingkungan sebelum mengimpor aplikasi; urutan import disengaja.
+"tests/conftest.py" = ["E402"]

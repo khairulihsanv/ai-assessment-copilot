@@ -13,9 +13,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cla
   const { classId } = await params;
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   const data = await res.json();
   if (!res.ok)
@@ -37,14 +40,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ cla
   const token = signInternalToken(session.user);
   const body = await request.text();
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/assignments`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body,
     },
-    body,
-  });
+  );
 
   const data = await res.json();
   if (!res.ok)

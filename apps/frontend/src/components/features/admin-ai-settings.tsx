@@ -83,7 +83,8 @@ const fieldClass =
 
 const numberOrNull = (value: string) => (value.trim() === "" ? null : Number(value));
 const textOrNull = (value: string) => (value.trim() === "" ? null : value.trim());
-const show = (value: unknown) => (value === null || value === undefined ? "bawaan env" : String(value));
+const show = (value: unknown) =>
+  value === null || value === undefined ? "bawaan env" : String(value);
 
 export function AdminAiSettings() {
   const [settings, setSettings] = useState<UseCaseSettings[] | null>(null);
@@ -115,7 +116,10 @@ export function AdminAiSettings() {
 
   if (error && !settings) {
     return (
-      <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
+      <p
+        role="alert"
+        className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm"
+      >
         {error}
       </p>
     );
@@ -197,7 +201,9 @@ function UseCaseCard({ data, onSaved }: { data: UseCaseSettings; onSaved: () => 
   async function reset() {
     if (!confirm("Kembalikan semua pengaturan use case ini ke nilai bawaan environment?")) return;
     setBusy("reset");
-    const res = await fetch(`${API}/settings/${data.useCase}`, { method: "DELETE" }).catch(() => null);
+    const res = await fetch(`${API}/settings/${data.useCase}`, { method: "DELETE" }).catch(
+      () => null,
+    );
     if (res?.ok) {
       setProvider("");
       setModel("");
@@ -221,7 +227,9 @@ function UseCaseCard({ data, onSaved }: { data: UseCaseSettings; onSaved: () => 
   async function runTest() {
     setBusy("test");
     setTest(null);
-    const res = await fetch(`${API}/settings/${data.useCase}/test`, { method: "POST" }).catch(() => null);
+    const res = await fetch(`${API}/settings/${data.useCase}/test`, { method: "POST" }).catch(
+      () => null,
+    );
     const body = await res?.json().catch(() => null);
     setTest(
       res?.ok && body
@@ -256,7 +264,12 @@ function UseCaseCard({ data, onSaved }: { data: UseCaseSettings; onSaved: () => 
           {data.providers.map((p) => (
             <Badge key={p.id} variant={p.keyInstalled ? "secondary" : "outline"}>
               <KeyRound size={12} aria-hidden="true" />
-              {p.id}: {p.id === "ollama" ? "lokal" : p.keyInstalled ? "kunci terpasang: ya" : "kunci terpasang: tidak"}
+              {p.id}:{" "}
+              {p.id === "ollama"
+                ? "lokal"
+                : p.keyInstalled
+                  ? "kunci terpasang: ya"
+                  : "kunci terpasang: tidak"}
             </Badge>
           ))}
         </div>
@@ -435,21 +448,40 @@ function UseCaseCard({ data, onSaved }: { data: UseCaseSettings; onSaved: () => 
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" onClick={save} disabled={busy !== null} className="min-h-11">
-          {busy === "save" ? <Loader2 className="animate-spin" size={16} aria-hidden="true" /> : null}
+          {busy === "save" ? (
+            <Loader2 className="animate-spin" size={16} aria-hidden="true" />
+          ) : null}
           Simpan
         </Button>
-        <Button type="button" variant="outline" onClick={runTest} disabled={busy !== null} className="min-h-11">
-          {busy === "test" ? <Loader2 className="animate-spin" size={16} aria-hidden="true" /> : null}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={runTest}
+          disabled={busy !== null}
+          className="min-h-11"
+        >
+          {busy === "test" ? (
+            <Loader2 className="animate-spin" size={16} aria-hidden="true" />
+          ) : null}
           Tes koneksi
         </Button>
-        <Button type="button" variant="ghost" onClick={reset} disabled={busy !== null} className="min-h-11">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={reset}
+          disabled={busy !== null}
+          className="min-h-11"
+        >
           Kembalikan ke bawaan
         </Button>
       </div>
 
       <div aria-live="polite" className="space-y-2 text-sm">
         {message && (
-          <p className={message.kind === "ok" ? "text-foreground" : "text-destructive"} role={message.kind === "error" ? "alert" : undefined}>
+          <p
+            className={message.kind === "ok" ? "text-foreground" : "text-destructive"}
+            role={message.kind === "error" ? "alert" : undefined}
+          >
             {message.text}
           </p>
         )}
@@ -475,7 +507,10 @@ function UseCaseCard({ data, onSaved }: { data: UseCaseSettings; onSaved: () => 
 
 function UsageSection({ rows }: { rows: UsageRow[] }) {
   return (
-    <section aria-labelledby="usage-title" className="space-y-3 rounded-xl border border-border bg-card p-5 sm:p-6">
+    <section
+      aria-labelledby="usage-title"
+      className="space-y-3 rounded-xl border border-border bg-card p-5 sm:p-6"
+    >
       <h2 id="usage-title" className="text-lg font-semibold">
         Pemakaian 30 hari terakhir
       </h2>
@@ -487,18 +522,35 @@ function UsageSection({ rows }: { rows: UsageRow[] }) {
             <caption className="sr-only">Jumlah panggilan dan token per use case dan model</caption>
             <thead className="text-xs uppercase text-muted-foreground">
               <tr>
-                <th scope="col" className="py-2 pr-3">Use case</th>
-                <th scope="col" className="py-2 pr-3">Model</th>
-                <th scope="col" className="py-2 pr-3 text-right">Panggilan</th>
-                <th scope="col" className="py-2 pr-3 text-right">Gagal</th>
-                <th scope="col" className="py-2 pr-3 text-right">Token input</th>
-                <th scope="col" className="py-2 pr-3 text-right">Token output</th>
-                <th scope="col" className="py-2 text-right">Perkiraan biaya</th>
+                <th scope="col" className="py-2 pr-3">
+                  Use case
+                </th>
+                <th scope="col" className="py-2 pr-3">
+                  Model
+                </th>
+                <th scope="col" className="py-2 pr-3 text-right">
+                  Panggilan
+                </th>
+                <th scope="col" className="py-2 pr-3 text-right">
+                  Gagal
+                </th>
+                <th scope="col" className="py-2 pr-3 text-right">
+                  Token input
+                </th>
+                <th scope="col" className="py-2 pr-3 text-right">
+                  Token output
+                </th>
+                <th scope="col" className="py-2 text-right">
+                  Perkiraan biaya
+                </th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={`${r.useCase}-${r.provider}-${r.model}`} className="border-t border-border">
+                <tr
+                  key={`${r.useCase}-${r.provider}-${r.model}`}
+                  className="border-t border-border"
+                >
                   <td className="py-2 pr-3">{r.useCase}</td>
                   <td className="py-2 pr-3">
                     {r.provider} / {r.model}
@@ -506,9 +558,13 @@ function UsageSection({ rows }: { rows: UsageRow[] }) {
                   <td className="py-2 pr-3 text-right">{r.calls}</td>
                   <td className="py-2 pr-3 text-right">{r.failedCalls}</td>
                   <td className="py-2 pr-3 text-right">{r.promptTokens.toLocaleString("id-ID")}</td>
-                  <td className="py-2 pr-3 text-right">{r.completionTokens.toLocaleString("id-ID")}</td>
+                  <td className="py-2 pr-3 text-right">
+                    {r.completionTokens.toLocaleString("id-ID")}
+                  </td>
                   <td className="py-2 text-right">
-                    {r.estimatedCost === null ? "tarif belum diisi" : r.estimatedCost.toLocaleString("id-ID")}
+                    {r.estimatedCost === null
+                      ? "tarif belum diisi"
+                      : r.estimatedCost.toLocaleString("id-ID")}
                   </td>
                 </tr>
               ))}
@@ -526,7 +582,10 @@ function UsageSection({ rows }: { rows: UsageRow[] }) {
 
 function AuditSection({ entries }: { entries: AuditEntry[] }) {
   return (
-    <section aria-labelledby="audit-title" className="space-y-3 rounded-xl border border-border bg-card p-5 sm:p-6">
+    <section
+      aria-labelledby="audit-title"
+      className="space-y-3 rounded-xl border border-border bg-card p-5 sm:p-6"
+    >
       <h2 id="audit-title" className="text-lg font-semibold">
         Riwayat perubahan
       </h2>

@@ -47,6 +47,7 @@ export default async function DashboardPage() {
     <StudentDashboard
       name={session.user.name || "Mahasiswa"}
       greeting={greeting}
+      unavailable={!ok || !data?.studentData}
       data={data?.studentData ?? { enrollments: [], tasks: [], grades: [] }}
     />
   );

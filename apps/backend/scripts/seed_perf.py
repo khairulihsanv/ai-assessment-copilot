@@ -38,10 +38,7 @@ CLASSES = 3
 STUDENTS_PER_CLASS = 80
 TASKS_PER_CLASS = 2
 SUBMIT_RATE = 0.46  # ~220 submissions out of 480 (student, task) pairs
-WORDS = (
-    "normalisasi tabel relasi kunci primer ketergantungan fungsional redundansi anomali query indeks "
-    "transaksi konsistensi denormalisasi skema atribut entitas basis data contoh kesimpulan"
-).split()
+WORDS = ["normalisasi", "tabel", "relasi", "kunci", "primer", "ketergantungan", "fungsional", "redundansi", "anomali", "query", "indeks", "transaksi", "konsistensi", "denormalisasi", "skema", "atribut", "entitas", "basis", "data", "contoh", "kesimpulan"]
 
 
 def _answer(rng: random.Random) -> str:

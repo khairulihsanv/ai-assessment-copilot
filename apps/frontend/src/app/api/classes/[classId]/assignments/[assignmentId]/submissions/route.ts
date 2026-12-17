@@ -23,7 +23,7 @@ export async function GET(
     },
   );
 
-  const data = (await res.json()) as any;
+  const data = (await res.json()) as unknown;
   if (!res.ok)
     return NextResponse.json(
       { error: getErrorMessage(data, "Failed to fetch submissions") },
@@ -65,7 +65,7 @@ export async function POST(
     } as RequestInit & { duplex?: string },
   );
 
-  const data = (await res.json().catch(() => ({}))) as any;
+  const data = (await res.json().catch(() => ({}))) as unknown;
   if (!res.ok)
     return NextResponse.json(
       { error: getErrorMessage(data, "Gagal menyimpan pengumpulan tugas") },

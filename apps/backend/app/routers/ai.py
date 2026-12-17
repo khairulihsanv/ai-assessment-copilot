@@ -7,13 +7,13 @@ from app.models.enums import Role
 from app.models.models import User
 from app.security.dependencies import require_roles
 from app.security.rate_limit import rate_limit
+from app.services.ai.config import UseCase, key_installed, resolve
 from app.services.extractor_service import (
     CorruptDocumentError,
     EmptyExtractedTextError,
     InvalidFormatError,
     extract_text_from_buffer,
 )
-from app.services.ai.config import UseCase, key_installed, resolve
 from app.services.llm_client import check_health
 
 logger = logging.getLogger(__name__)
@@ -60,13 +60,13 @@ async def extract_text_endpoint(
         return {"success": True, "text": text}
     except (InvalidFormatError, EmptyExtractedTextError, CorruptDocumentError) as e:
         # Our own messages, written for the user.
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as exc:
         logger.exception("Text extraction failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Gagal mengekstrak teks dari file. Pastikan file tidak rusak lalu coba lagi.",
-        )
+        ) from exc
 
 
 @ai_router.get("/status")

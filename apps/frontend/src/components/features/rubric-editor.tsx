@@ -531,8 +531,9 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                           className="rounded-xl bg-card border-border focus:border-primary text-xs h-9"
                         />
                         <p className="text-[11px] text-muted-foreground">
-                          Hanya dipakai agar draf AI menandai kriteria ini &quot;perlu dicek&quot; bila halaman
-                          jawaban nomor tersebut sulit dibaca. Sistem tidak menebak pemetaan ini.
+                          Hanya dipakai agar draf AI menandai kriteria ini &quot;perlu dicek&quot;
+                          bila halaman jawaban nomor tersebut sulit dibaca. Sistem tidak menebak
+                          pemetaan ini.
                         </p>
                       </div>
                     </div>

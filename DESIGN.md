@@ -1,30 +1,37 @@
 # Dexa Assessment — design
 
-Updated 4 November 2026, when the product owner approved a warmer, illustrated workspace. The PRD remains the functional baseline.
+Updated 13 December 2026 (Session 6). This replaces the "warm, illustrated workspace" direction from 4 November 2026. The PRD remains the functional baseline. Tokens and components are documented in `docs/design/DESIGN_SYSTEM.md`. The audit behind this change is in `docs/design/UI_UX_AUDIT.md`.
 
 ## Direction
-Behind login the workspace is friendly and rounded, aimed at students and lecturers who use it daily: soft cards, one illustration on each home page, a class shown as a book on a shelf. Illustration stays on the home pages. Working pages (review, tables, analytics, rubrics) only take the palette and shapes, because the work itself is the focal point. No fabricated metrics, unverifiable trust badges, or controls that do nothing.
+Behind login, Dexa is a calm, information-dense workspace for lecturers who grade many answers a day, and for students who mostly need to know what is due and what was graded. The data is the interface: tables, clear status and short labels. There are no illustrations, gradients or decorative cards. Panels are separated by 1 px borders. Shadows are reserved for floating layers. The Dexa name, the "Mata Centang" owl mark, the brand greens and Indonesian copy stay.
+
+## Draft versus decision
+This is the most important visual rule. An AI suggestion is a draft: amber, dashed border, labelled "Draf AI". A grade the lecturer released is a decision: solid brand green, labelled "Nilai". Neither style is used for anything else, so the two can never be confused. Scores are formatted with `formatScore` (at most two decimals, Indonesian format). Raw floats are never shown.
 
 ## One palette
-Landing, auth and workspace share one palette, taken from the landing page. `app/globals.css` owns the tokens for light and dark, and `landing.css` uses the same values. Use the semantic utilities (`background`, `card`, `foreground`, `muted-foreground`, `primary`, `secondary`, `border`), never raw Tailwind colours.
+Landing, auth and workspace share one palette. `app/globals.css` owns the tokens for light and dark. Use the semantic utilities, never raw Tailwind colours. The brand green is #03633e. Bright green #00c86d is for highlights only, because it fails contrast as text. Status colours (`success`, `warning`, `danger`) and the `draft`/`decision` pair carry meaning only. Every text pair meets 4.5:1 and every non-text pair meets 3:1 in both themes (table in DESIGN_SYSTEM.md). Keyboard focus is a 2 px green ring (`--ring`).
 
-- Brand green #03633e for actions, bright green #00c86d for highlights only (it fails contrast as text on white), mint #e6f5ec for tints.
-- Neutrals: ink #111111, canvas #f7f7f5, frame #e8e8e2, border #e5e5e5.
-- Other colours carry meaning only: yellow for evidence highlights, and the `success-*`, `warning-*`, `danger-*` statuses. Mustard appears only as the mascot's accent.
-- Class covers (`--cover-*`) stay in the green family and carry white text; a class is told apart by its drawing and title. Tiles (`--tile-*`) carry `--tile-ink`.
-
-Plus Jakarta Sans is the workspace face, loaded only behind login. Radii come from `--radius: 1rem`; main cards use 24px. Actions keep at least 44px targets and 4.5:1 contrast. Keyboard focus is blue.
+Plus Jakarta Sans is the workspace face, loaded only behind login. The type scale is `text-caption` … `text-display`. The workspace radius is `--radius: 0.5rem`, with panels at 12 px. Labels are sentence case, with no all-caps eyebrows.
 
 ## Navigation and behavior
-Every role gets the same frame: an icon rail with captions on the left and a top bar with breadcrumb, theme and account. Only the menu items differ. On small screens a native modal drawer provides focus containment and Escape dismissal. No pretend search or notification actions. The default theme is light; a saved preference is respected.
+Every role gets the same frame:
+- At 1280 px and wider: a labelled 232 px sidebar, with the account and logout at the bottom.
+- At 1024–1279 px: an 80 px icon rail with captions.
+- Below 1024 px: a native `<dialog>` drawer.
 
-Moving between pages must feel immediate: the pressed menu item reacts at once (`useLinkStatus`). There is deliberately no route-level `loading.tsx`: React holds a skeleton on screen for at least 300 ms, which made fast pages slower. Target under 200 ms normally and under 1 s on a slow phone connection. AI drafts are the exception: they run in the background with visible progress.
+A 56 px top bar holds a breadcrumb that knows every route, the theme toggle and (below 1280 px) the account. Only the menu items differ by role. There are no pretend search or notification actions. The default theme is light, and a saved preference is respected.
+
+Moving between pages must feel immediate: the pressed menu item reacts at once (`useLinkStatus`). There is deliberately no route-level `loading.tsx`, because React holds a skeleton for at least 300 ms. Target under 200 ms normally and under 1 s on a slow phone connection. AI drafts run in the background with visible, announced progress.
+
+## Home pages
+- **Lecturer:** a summary strip, then a "Perlu dinilai" table (student, task and class, time, draft state, review action). The class list and AI service status sit alongside. An answer to grade is one click from home.
+- **Student:** a task list with an explicit status for each task (Belum dikumpulkan / Lewat tenggat / Terkumpul / Dinilai) and its deadline, then recent released grades and the student's classes with the join-class form. On a phone the list reads top to bottom with one action per task.
 
 ## Public and auth screens
-These have their own layout, by request of the product owner, on the same palette: the landing page keeps its existing expressive design (`landing.css`), and login/register are locked to the viewport on desktop (no scrolling), with a cursor-reactive dot grid, a frosted floating form card and the Dexa owl mascot (an original SVG in `components/auth/auth-illustration.tsx`, coloured by the `--illus-*` tokens). Honesty rules below still apply: no social or SSO buttons until those sign-ins exist.
+These keep their own layout by request of the product owner, on the same palette. The landing page keeps its expressive design (`landing.css`). Login and register are locked to the viewport on desktop, with the Dexa owl mascot (`components/auth/auth-illustration.tsx`). Restyling them comes last in the Session 6 order, after approval. Honesty rules below still apply.
 
 ## Honesty and content
-Public workflow examples must be labeled as illustrations. AI suggestions are drafts; only lecturer-released grades are final. Never imply RAG is fully implemented or promise zero hallucinations. Empty states explain the next real action. Auth forms keep working credentials and registration; demo credentials are explicitly optional. Placeholder SSO claims and nonfunctional session switches are removed from presentation, not treated as implemented features.
+Public workflow examples must be labelled as illustrations. AI suggestions are drafts; only lecturer-released grades are final. If the AI model fails, the draft fails and the lecturer grades manually. There is no substitute score. Never imply RAG is fully implemented or promise zero hallucinations. Empty states name the next real action. A failed data fetch shows an error, never an empty list. There are no placeholder SSO buttons or nonfunctional controls.
 
 ## Responsive and accessibility
-Use semantic main, nav and forms; persistent labels, proper autocomplete, error announcements, visible focus, contrast in both themes and reduced-motion support. Tables may scroll inside their own container. Avoid hiding essential actions on mobile. Validate desktop and mobile screenshots when browser access is available.
+Layouts are checked at 1920, 1440, 1366, 1180, 768, 390 and 360 px with no horizontal overflow. Data lists are tables from 768 px and cards below. Touch targets are at least 44 px on coarse pointers. Use semantic `main`, `nav`, `table` and forms, persistent labels, visible focus, `aria-live` for AI and OCR progress, and reduced-motion support. Before/after screenshots are in `docs/design/screenshots/`.

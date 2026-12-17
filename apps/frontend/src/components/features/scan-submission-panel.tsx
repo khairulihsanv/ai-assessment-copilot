@@ -14,23 +14,20 @@ import {
   FileText,
   HelpCircle,
   Loader2,
-  Maximize2,
-  Plus,
   RefreshCw,
   RotateCw,
   Trash2,
   Upload,
-  Video,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
+import { QuestionSplitSummary } from "@/components/features/question-split-summary";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import { QuestionSplitSummary } from "@/components/features/question-split-summary";
 import { getUploadTicket } from "@/lib/upload-ticket";
 import { getErrorMessage } from "@/shared/utils/api-error";
 
@@ -96,7 +93,7 @@ async function compressForUpload(source: Blob, name: string): Promise<File> {
       canvas.toBlob(resolve, "image/jpeg", UPLOAD_JPEG_QUALITY),
     );
     if (!blob || blob.size >= source.size) throw new Error("no gain");
-    return new File([blob], name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    return new File([blob], `${name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" });
   } catch {
     // Old browser or already small: send the original.
     return source instanceof File
@@ -120,7 +117,6 @@ export function ScanSubmissionPanel({
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
-  const [isSecureContext, setIsSecureContext] = useState<boolean>(true);
   const [retakeTargetIndex, setRetakeTargetIndex] = useState<number | null>(null);
 
   // Verification & submission state
@@ -139,13 +135,6 @@ export function ScanSubmissionPanel({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Check secure context on mount
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsSecureContext(window.isSecureContext);
-    }
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -468,10 +457,13 @@ export function ScanSubmissionPanel({
               headers: { Authorization: `Bearer ${ticket.token}` },
               body: formData,
             })
-          : await fetch(`/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`, {
-              method: "POST",
-              body: formData,
-            });
+          : await fetch(
+              `/api/classes/${classId}/assignments/${assignmentId}/submissions/ocr-scan`,
+              {
+                method: "POST",
+                body: formData,
+              },
+            );
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(getErrorMessage(data, "Gagal membaca halaman ini."));
@@ -772,7 +764,8 @@ export function ScanSubmissionPanel({
                 Maksimal <strong>{maxPages} halaman</strong> dalam satu pengumpulan.
               </li>
               <li>
-                Foto otomatis diperkecil sebelum diunggah, jadi foto kamera HP langsung bisa dipakai.
+                Foto otomatis diperkecil sebelum diunggah, jadi foto kamera HP langsung bisa
+                dipakai.
               </li>
               <li>
                 Pastikan pencahayaan cukup dan foto tidak buram agar teks dapat dibaca oleh OCR
@@ -928,7 +921,9 @@ export function ScanSubmissionPanel({
           </div>
           <div className="max-w-xs mx-auto pt-2">
             <Progress
-              value={ocrProgress.total ? Math.round((ocrProgress.done / ocrProgress.total) * 100) : 0}
+              value={
+                ocrProgress.total ? Math.round((ocrProgress.done / ocrProgress.total) * 100) : 0
+              }
               className="h-2"
             />
           </div>

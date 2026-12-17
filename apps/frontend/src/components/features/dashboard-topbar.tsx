@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn, getInitials } from "@/shared/utils";
 import { useThemeStore } from "@/stores/theme-store";
+import { breadcrumbFor } from "./breadcrumb";
 import {
   WorkspaceAccount,
   WorkspaceBrand,
@@ -15,19 +16,8 @@ import {
 import styles from "./dashboard-topbar.module.css";
 import navigationStyles from "./workspace-navigation.module.css";
 
-const labels: Record<string, string> = {
-  dashboard: "Beranda",
-  classes: "Kelas",
-  assignments: "Tugas",
-  grading: "Koreksi",
-  rubrics: "Rubrik",
-  analytics: "Analitik",
-  grades: "Nilai",
-  settings: "Pengaturan",
-};
-
 export function DashboardTopbar({ user }: { user: WorkspaceUser }) {
-  const path = usePathname().split("/").filter(Boolean);
+  const crumbs = breadcrumbFor(usePathname());
   const dialog = useRef<HTMLDialogElement>(null);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const { resolvedTheme, setTheme } = useThemeStore();
@@ -71,21 +61,20 @@ export function DashboardTopbar({ user }: { user: WorkspaceUser }) {
             <Menu size={20} aria-hidden="true" />
           </button>
           <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
-            <span className={styles.workspaceLabel}>Ruang kerja</span>
-            <ChevronRight size={14} className={styles.workspaceChevron} aria-hidden="true" />
-            <Link href={`/${path[0] || "dashboard"}`}>
-              {labels[path[0] || "dashboard"] || "Ruang kerja"}
-            </Link>
-            {path.length > 1 && (
-              <span className={styles.detail}>
-                <ChevronRight size={14} aria-hidden="true" />
-                {path.includes("submissions")
-                  ? "Tinjau jawaban"
-                  : path.includes("assignments")
-                    ? "Detail tugas"
-                    : "Detail"}
-              </span>
-            )}
+            <ol>
+              {crumbs.map((crumb, index) => (
+                <li key={crumb.label}>
+                  {index > 0 && (
+                    <ChevronRight size={14} className={styles.chevron} aria-hidden="true" />
+                  )}
+                  {crumb.href ? (
+                    <Link href={crumb.href}>{crumb.label}</Link>
+                  ) : (
+                    <span aria-current="page">{crumb.label}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
           </nav>
         </div>
         <div className={styles.accountActions}>
@@ -109,7 +98,7 @@ export function DashboardTopbar({ user }: { user: WorkspaceUser }) {
             title={user.name}
             className={styles.accountLink}
           >
-            {getInitials(user.name)}
+            <span>{getInitials(user.name)}</span>
           </Link>
         </div>
       </header>
