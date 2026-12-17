@@ -6,6 +6,7 @@ import inspect
 import json
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -435,21 +436,53 @@ async def _ocr_image_pages_of_text_pdf(file_bytes: bytes) -> tuple[str, list[dic
     return text, pdf_pages
 
 
-@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("submit", max_requests=30, window_seconds=600))])
-async def submit_assignment(
-    class_id: str,
-    assignment_id: str,
-    request: Request,
-    # Large documents come straight from the browser with an upload ticket (Vercel body limit).
-    current_user: User = Depends(upload_user(PURPOSE_SUBMISSION)),
-    db: Session = Depends(get_db),
-):
-    if current_user.role != Role.MAHASISWA:
+@dataclass
+class _SubmissionForm:
+    """What the student sent: a scan, a document, or typed text."""
+
+    is_scan: bool = False
+    pages_meta: list[dict[str, Any]] | None = None
+    page_files: dict[int, tuple[str, bytes]] = field(default_factory=dict)
+    # Pages already stored by the OCR preview: page number -> storage key (reused, not re-saved).
+    page_ref_keys: dict[int, str] = field(default_factory=dict)
+    file_bytes: bytes | None = None
+    filename: str | None = None
+    content: str | None = None
+
+
+@dataclass
+class _PreparedVersion:
+    """A validated submission, its files already in storage, ready to be recorded."""
+
+    type: SubmissionType
+    content: str
+    file_url: str | None = None
+    file_name: str | None = None
+    raw_ocr_text: str | None = None
+    is_edited: bool = False
+    ocr_status: str = "NONE"
+    page_count: int = 1
+    # (pageNumber, storage key, file name, mime type, width, height)
+    saved_pages: list[tuple[int, str, str, str, int, int]] = field(default_factory=list)
+    scanned_pdf_pages: list[dict[str, Any]] | None = None
+
+
+def _bad_request(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+
+async def _read_upload(val: Any) -> bytes:
+    data = val.read()
+    return await data if inspect.isawaitable(data) else data
+
+
+def _check_can_submit(db: Session, user: User, class_id: str, assignment_id: str) -> Assignment:
+    if user.role != Role.MAHASISWA:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hanya mahasiswa yang dapat mengumpulkan tugas")
 
     enrollment = (
         db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
+        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == user.id)
         .first()
     )
     if not enrollment or enrollment.role != ClassRole.STUDENT:
@@ -466,9 +499,8 @@ async def submit_assignment(
     if assignment.status != AssignmentStatus.PUBLISHED:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tugas tidak menerima pengumpulan")
 
-    now = datetime.now(UTC)
-    if now > assignment.dueDate and not assignment.allowLateSubmission:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenggat waktu pengumpulan tugas ini telah berakhir")
+    if datetime.now(UTC) > assignment.dueDate and not assignment.allowLateSubmission:
+        raise _bad_request("Tenggat waktu pengumpulan tugas ini telah berakhir")
 
     # A released grade belongs to the version the lecturer read. A new version would silently
     # sit under that grade, so it is refused until the lecturer withdraws the release.
@@ -476,7 +508,7 @@ async def submit_assignment(
         db.query(Submission.id)
         .filter(
             Submission.assignmentId == assignment_id,
-            Submission.mahasiswaId == current_user.id,
+            Submission.mahasiswaId == user.id,
             Submission.releasedGradeId.isnot(None),
         )
         .first()
@@ -486,68 +518,57 @@ async def submit_assignment(
             status_code=status.HTTP_409_CONFLICT,
             detail="Nilai tugas ini sudah dirilis, jadi jawaban tidak bisa diganti. Hubungi dosen bila perlu dibuka kembali.",
         )
+    return assignment
 
+
+async def _read_scan_pages(form: Any, sub: _SubmissionForm, user_id: str, assignment_id: str) -> None:
+    raw_meta = form.get("pages_meta")
+    if raw_meta and isinstance(raw_meta, str):
+        try:
+            sub.pages_meta = json.loads(raw_meta)
+        except Exception as pe:
+            logger.warning(f"Error parsing pages_meta JSON: {pe}")
+
+    for key, val in form.multi_items():
+        if key.startswith("page_ref_") and isinstance(val, str):
+            try:
+                p_num = int(key.replace("page_ref_", ""))
+            except ValueError:
+                continue
+            object_key = _resolve_page_ref(user_id, assignment_id, val)
+            if object_key is None:
+                raise _bad_request(f"Referensi gambar halaman {p_num} tidak valid. Pindai ulang halaman tersebut.")
+            try:
+                p_bytes = await run_in_threadpool(storage.get_sync, object_key)
+            except FileNotFoundError as exc:
+                raise _bad_request(
+                    f"Gambar halaman {p_num} sudah tidak tersedia. Pindai ulang halaman tersebut."
+                ) from exc
+            sub.page_files[p_num] = (f"page_{p_num}.jpg", p_bytes)
+            sub.page_ref_keys[p_num] = object_key
+        elif key.startswith("page_file_") and hasattr(val, "read"):
+            try:
+                p_num = int(key.replace("page_file_", ""))
+                f_name = getattr(val, "filename", f"page_{p_num}.jpg")
+                sub.page_files[p_num] = (f_name, await _read_upload(val))
+            except Exception as pfe:
+                logger.warning(f"Failed to read {key}: {pfe}")
+        elif key in ("page_files", "files") and hasattr(val, "read"):
+            p_num = len(sub.page_files) + 1
+            f_name = getattr(val, "filename", f"page_{p_num}.jpg")
+            sub.page_files[p_num] = (f_name, await _read_upload(val))
+
+
+async def _parse_submission_request(request: Request, user_id: str, assignment_id: str) -> _SubmissionForm:
+    sub = _SubmissionForm()
     content_type = request.headers.get("content-type", "")
-    file_bytes: bytes | None = None
-    orig_filename: str | None = None
-    content: str | None = None
-    is_scan_submission = False
-    pages_meta: list[dict[str, Any]] | None = None
-    page_files_map: dict[int, tuple[str, bytes]] = {}
-    # Pages already stored by the OCR preview: page number -> storage key (reused, not re-saved).
-    page_ref_keys: dict[int, str] = {}
-    saved_page_keys: list[tuple[int, str, str, str, int, int]] = []
-    scanned_pdf_pages: list[dict[str, Any]] | None = None
 
     if "multipart/form-data" in content_type or "application/x-www-form-urlencoded" in content_type:
         try:
             form = await request.form()
-            # Check for scan submission
             if form.get("isScanSubmission") in ("true", "True", "1", True) or form.get("type") == "SCAN":
-                is_scan_submission = True
-                raw_meta = form.get("pages_meta")
-                if raw_meta and isinstance(raw_meta, str):
-                    try:
-                        pages_meta = json.loads(raw_meta)
-                    except Exception as pe:
-                        logger.warning(f"Error parsing pages_meta JSON: {pe}")
-
-                for key, val in form.multi_items():
-                    if key.startswith("page_ref_") and isinstance(val, str):
-                        try:
-                            p_num = int(key.replace("page_ref_", ""))
-                        except ValueError:
-                            continue
-                        object_key = _resolve_page_ref(current_user.id, assignment_id, val)
-                        if object_key is None:
-                            raise HTTPException(
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                                detail=f"Referensi gambar halaman {p_num} tidak valid. Pindai ulang halaman tersebut.",
-                            )
-                        try:
-                            p_bytes = await run_in_threadpool(storage.get_sync, object_key)
-                        except FileNotFoundError as exc:
-                            raise HTTPException(
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                                detail=f"Gambar halaman {p_num} sudah tidak tersedia. Pindai ulang halaman tersebut.",
-                            ) from exc
-                        page_files_map[p_num] = (f"page_{p_num}.jpg", p_bytes)
-                        page_ref_keys[p_num] = object_key
-                    elif key.startswith("page_file_") and hasattr(val, "read"):
-                        try:
-                            p_num = int(key.replace("page_file_", ""))
-                            f_name = getattr(val, "filename", f"page_{p_num}.jpg")
-                            p_read = val.read()
-                            p_bytes = await p_read if inspect.isawaitable(p_read) else p_read
-                            page_files_map[p_num] = (f_name, p_bytes)
-                        except Exception as pfe:
-                            logger.warning(f"Failed to read {key}: {pfe}")
-                    elif key in ("page_files", "files") and hasattr(val, "read"):
-                        p_num = len(page_files_map) + 1
-                        f_name = getattr(val, "filename", f"page_{p_num}.jpg")
-                        p_read = val.read()
-                        p_bytes = await p_read if inspect.isawaitable(p_read) else p_read
-                        page_files_map[p_num] = (f_name, p_bytes)
+                sub.is_scan = True
+                await _read_scan_pages(form, sub, user_id, assignment_id)
 
             uploaded_file = form.get("file")
             if uploaded_file is not None and (
@@ -557,350 +578,331 @@ async def submit_assignment(
             ):
                 fname = getattr(uploaded_file, "filename", None)
                 if fname:
-                    orig_filename = fname
+                    sub.filename = fname
                     if hasattr(uploaded_file, "read"):
-                        read_res = uploaded_file.read()
-                        if inspect.isawaitable(read_res):
-                            file_bytes = await read_res
-                        else:
-                            file_bytes = read_res
+                        sub.file_bytes = await _read_upload(uploaded_file)
             raw_content = form.get("content")
             if isinstance(raw_content, str) and raw_content.strip():
-                content = raw_content.strip()
+                sub.content = raw_content.strip()
         except HTTPException:
             raise
         except Exception as e:
             logger.warning(f"Error parsing form data: {e}")
 
-    if not is_scan_submission and content is None and not file_bytes:
+    if not sub.is_scan and sub.content is None and not sub.file_bytes:
         try:
             body = await request.json()
             if isinstance(body, dict):
                 raw_content = body.get("content")
                 if isinstance(raw_content, str) and raw_content.strip():
-                    content = raw_content.strip()
+                    sub.content = raw_content.strip()
         except Exception:
-            content = None
+            sub.content = None
+    return sub
 
-    sub_type = SubmissionType.TEXT
-    file_url = None
-    file_name = None
-    extracted_content: str = ""
-    raw_ocr_text: str | None = None
-    is_edited_flag = False
-    ocr_status_val = "NONE"
-    page_count_val = 1
 
-    # PATH A: Multi-page scan submission
-    if is_scan_submission:
-        if not assignment.allowScan and assignment.submissionType not in (SubmissionType.ANY, SubmissionType.SCAN):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Penugasan ini tidak mengizinkan pengumpulan via Scan/Foto.",
-            )
+async def _prepare_scan(assignment: Assignment, sub: _SubmissionForm, assignment_id: str) -> _PreparedVersion:
+    """PATH A: a multi-page scan, confirmed page by page by the student."""
+    if not assignment.allowScan and assignment.submissionType not in (SubmissionType.ANY, SubmissionType.SCAN):
+        raise _bad_request("Penugasan ini tidak mengizinkan pengumpulan via Scan/Foto.")
+    if not sub.pages_meta or len(sub.pages_meta) == 0:
+        raise _bad_request("Metadata halaman scan kosong atau tidak valid.")
+    if len(sub.pages_meta) > max_pages():
+        raise _bad_request(
+            f"Jumlah halaman scan ({len(sub.pages_meta)}) melebihi batas maksimum {max_pages()} halaman."
+        )
 
-        if not pages_meta or len(pages_meta) == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Metadata halaman scan kosong atau tidak valid.",
-            )
+    pages_meta = sorted(sub.pages_meta, key=lambda x: int(x.get("pageNumber", 0)))
+    sub.pages_meta = pages_meta
 
-        if len(pages_meta) > max_pages():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Jumlah halaman scan ({len(pages_meta)}) melebihi batas maksimum {max_pages()} halaman.",
-            )
-
-        # Sort pages_meta by pageNumber
-        pages_meta = sorted(pages_meta, key=lambda x: int(x.get("pageNumber", 0)))
-
-        # Validate that each page has its image file
-        page_images_bytes: list[bytes] = []
-        for p in pages_meta:
-            p_num = int(p.get("pageNumber", 0))
-            if p_num not in page_files_map or len(page_files_map[p_num][1]) == 0:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"File gambar untuk halaman {p_num} belum lengkap atau kosong.",
-                )
-            img_b = page_files_map[p_num][1]
-            try:
-                pil_img = await run_in_threadpool(ocr_service.validate_and_load_image, img_b)
-                p["width"] = pil_img.width
-                p["height"] = pil_img.height
-            except Exception as ve:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Halaman {p_num}: {ve!s}",
-                ) from ve
-            page_images_bytes.append(img_b)
-
-        # Combine page images into a single archival PDF document
+    # Every page needs its image, and every image must load.
+    page_images_bytes: list[bytes] = []
+    for p in pages_meta:
+        p_num = int(p.get("pageNumber", 0))
+        if p_num not in sub.page_files or len(sub.page_files[p_num][1]) == 0:
+            raise _bad_request(f"File gambar untuk halaman {p_num} belum lengkap atau kosong.")
+        img_b = sub.page_files[p_num][1]
         try:
-            combined_pdf_bytes = await run_in_threadpool(ocr_service.assemble_pdf_from_images, page_images_bytes)
-        except Exception as ce:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Gagal menggabungkan gambar halaman menjadi PDF: {ce}",
-            ) from ce
+            pil_img = await run_in_threadpool(ocr_service.validate_and_load_image, img_b)
+            p["width"] = pil_img.width
+            p["height"] = pil_img.height
+        except Exception as ve:
+            raise _bad_request(f"Halaman {p_num}: {ve!s}") from ve
+        page_images_bytes.append(img_b)
 
-        confirmed_text = "\n\n".join(
-            p.get("confirmedText", "").strip() for p in pages_meta if p.get("confirmedText", "").strip()
-        ).strip()
-        raw_ocr = "\n\n".join(
-            p.get("extractedText", "").strip() for p in pages_meta if p.get("extractedText", "").strip()
-        ).strip()
+    # Combine page images into a single archival PDF document
+    try:
+        combined_pdf_bytes = await run_in_threadpool(ocr_service.assemble_pdf_from_images, page_images_bytes)
+    except Exception as ce:
+        raise _bad_request(f"Gagal menggabungkan gambar halaman menjadi PDF: {ce}") from ce
 
-        if not confirmed_text:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Teks jawaban hasil scan terkonfirmasi tidak boleh kosong.",
-            )
+    confirmed_text = "\n\n".join(
+        p.get("confirmedText", "").strip() for p in pages_meta if p.get("confirmedText", "").strip()
+    ).strip()
+    raw_ocr = "\n\n".join(
+        p.get("extractedText", "").strip() for p in pages_meta if p.get("extractedText", "").strip()
+    ).strip()
+    if not confirmed_text:
+        raise _bad_request("Teks jawaban hasil scan terkonfirmasi tidak boleh kosong.")
 
-        sub_type = SubmissionType.SCAN
-        extracted_content = confirmed_text
-        raw_ocr_text = raw_ocr
-        is_edited_flag = (confirmed_text != raw_ocr)
-        ocr_status_val = "SUCCESS" if any(p.get("status") == "SUCCESS" for p in pages_meta) else "EMPTY"
-        page_count_val = len(pages_meta)
+    prepared = _PreparedVersion(
+        type=SubmissionType.SCAN,
+        content=confirmed_text,
+        raw_ocr_text=raw_ocr,
+        is_edited=(confirmed_text != raw_ocr),
+        ocr_status="SUCCESS" if any(p.get("status") == "SUCCESS" for p in pages_meta) else "EMPTY",
+        page_count=len(pages_meta),
+        file_name="jawaban_scan.pdf",
+    )
+    prepared.file_url = storage.save_sync(f"submission_scan_{assignment_id}.pdf", combined_pdf_bytes)
 
-        # Save combined PDF
-        saved_obj_key = storage.save_sync(f"submission_scan_{assignment_id}.pdf", combined_pdf_bytes)
-        file_url = saved_obj_key
-        file_name = "jawaban_scan.pdf"
+    for p in pages_meta:
+        p_num = int(p.get("pageNumber", 0))
+        orig_p_name, p_bytes = sub.page_files[p_num]
+        p_storage_key = sub.page_ref_keys.get(p_num) or storage.save_sync(f"page_{p_num}.jpg", p_bytes)
+        prepared.saved_pages.append(
+            (p_num, p_storage_key, orig_p_name, "image/jpeg", p.get("width", 0), p.get("height", 0))
+        )
+    return prepared
 
-        # Save individual page images
-        for p in pages_meta:
-            p_num = int(p.get("pageNumber", 0))
-            orig_p_name, p_bytes = page_files_map[p_num]
-            p_storage_key = page_ref_keys.get(p_num) or storage.save_sync(f"page_{p_num}.jpg", p_bytes)
-            saved_page_keys.append((p_num, p_storage_key, orig_p_name, "image/jpeg", p.get("width", 0), p.get("height", 0)))
 
-    # PATH B: Single file upload (PDF or DOCX)
-    elif file_bytes is not None:
-        if len(file_bytes) == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="File yang diunggah kosong",
-            )
-        if len(file_bytes) > _max_upload_bytes():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Ukuran file melebihi batas maksimum {settings.MAX_FILE_SIZE_MB}MB",
-            )
+def _document_type(assignment: Assignment, file_bytes: bytes, filename: str | None) -> SubmissionType:
+    if len(file_bytes) == 0:
+        raise _bad_request("File yang diunggah kosong")
+    if len(file_bytes) > _max_upload_bytes():
+        raise _bad_request(f"Ukuran file melebihi batas maksimum {settings.MAX_FILE_SIZE_MB}MB")
 
-        orig_lower = orig_filename.lower() if orig_filename else ""
-        if orig_lower.endswith(".pdf"):
-            sub_type = SubmissionType.PDF
-        elif orig_lower.endswith(".docx"):
-            sub_type = SubmissionType.DOCX
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Format file tidak didukung. Harap unggah file .pdf atau .docx",
-            )
-
-        if assignment.submissionType == SubmissionType.TEXT:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tugas ini hanya menerima pengumpulan jawaban teks",
-            )
-        if assignment.submissionType != SubmissionType.ANY and assignment.submissionType != sub_type:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Tugas ini hanya menerima format {assignment.submissionType.value}",
-            )
-
-        # Validate format and extract text BEFORE saving to storage
-        try:
-            extracted_content = await run_in_threadpool(extract_text_from_buffer, file_bytes, sub_type.value)
-        except EmptyExtractedTextError as exc:
-            # Scanned PDF fallback: try OCR across PDF pages
-            if sub_type == SubmissionType.PDF:
-                try:
-                    pdf_pages = await scan_pipeline.read_pdf(file_bytes)
-                    extracted_content = "\n\n".join(
-                        p["extractedText"] for p in pdf_pages if p["extractedText"]
-                    ).strip()
-                    if not extracted_content:
-                        raise EmptyExtractedTextError("Dokumen PDF scan tidak memuat teks yang dapat diekstrak atau dinilai.")
-                    scanned_pdf_pages = pdf_pages
-                    raw_ocr_text = extracted_content
-                    ocr_status_val = "SUCCESS"
-                    page_count_val = len(pdf_pages)
-                except Exception as ocr_err:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=_user_message(ocr_err, "Halaman hasil pindaian di PDF tidak dapat dibaca."),
-                    ) from ocr_err
-            else:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dokumen tidak memuat teks yang dapat diekstrak atau dinilai") from exc
-        except InvalidFormatError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-        except CorruptDocumentError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=_user_message(e, "Gagal memproses dokumen. Pastikan file tidak rusak lalu coba lagi."),
-            ) from e
-
-        if not extracted_content or not extracted_content.strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Dokumen tidak memuat teks yang dapat diekstrak atau dinilai",
-            )
-
-        # A typed report with some scanned pages (handwritten working, signed sheets, appendices):
-        # the text layer misses those pages, so read them with OCR too.
-        if sub_type == SubmissionType.PDF and scanned_pdf_pages is None:
-            mixed = await _ocr_image_pages_of_text_pdf(file_bytes)
-            if mixed is not None:
-                extracted_content, scanned_pdf_pages = mixed
-                raw_ocr_text = extracted_content
-                ocr_status_val = "SUCCESS"
-                page_count_val = len(scanned_pdf_pages)
-
-        saved_obj_key = storage.save_sync(orig_filename or "document.pdf", file_bytes)
-        file_url = saved_obj_key
-        file_name = orig_filename
-
-        # If scanned PDF pages rendered, save rendered page preview images
-        if scanned_pdf_pages:
-            for p in scanned_pdf_pages:
-                p_num = p["pageNumber"]
-                p_img_bytes = p.get("imageBytes")
-                if p_img_bytes:
-                    p_storage_key = storage.save_sync(f"pdf_page_{p_num}.jpg", p_img_bytes)
-                    saved_page_keys.append((p_num, p_storage_key, f"page_{p_num}.jpg", "image/jpeg", p.get("width", 0), p.get("height", 0)))
-
-    # PATH C: Text-only submission
+    lower = filename.lower() if filename else ""
+    if lower.endswith(".pdf"):
+        sub_type = SubmissionType.PDF
+    elif lower.endswith(".docx"):
+        sub_type = SubmissionType.DOCX
     else:
-        if not content or not content.strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Harap unggah file atau masukkan teks jawaban",
+        raise _bad_request("Format file tidak didukung. Harap unggah file .pdf atau .docx")
+
+    if assignment.submissionType == SubmissionType.TEXT:
+        raise _bad_request("Tugas ini hanya menerima pengumpulan jawaban teks")
+    if assignment.submissionType != SubmissionType.ANY and assignment.submissionType != sub_type:
+        raise _bad_request(f"Tugas ini hanya menerima format {assignment.submissionType.value}")
+    return sub_type
+
+
+async def _extract_document_text(prepared: _PreparedVersion, file_bytes: bytes) -> None:
+    """Text of the document, with OCR for a scanned PDF. Validates before anything is stored."""
+    try:
+        prepared.content = await run_in_threadpool(extract_text_from_buffer, file_bytes, prepared.type.value)
+    except EmptyExtractedTextError as exc:
+        if prepared.type != SubmissionType.PDF:
+            raise _bad_request("Dokumen tidak memuat teks yang dapat diekstrak atau dinilai") from exc
+        # Scanned PDF fallback: try OCR across PDF pages
+        try:
+            pdf_pages = await scan_pipeline.read_pdf(file_bytes)
+            text = "\n\n".join(p["extractedText"] for p in pdf_pages if p["extractedText"]).strip()
+            if not text:
+                raise EmptyExtractedTextError("Dokumen PDF scan tidak memuat teks yang dapat diekstrak atau dinilai.")
+            prepared.content = text
+            prepared.scanned_pdf_pages = pdf_pages
+            prepared.raw_ocr_text = text
+            prepared.ocr_status = "SUCCESS"
+            prepared.page_count = len(pdf_pages)
+        except Exception as ocr_err:
+            raise _bad_request(
+                _user_message(ocr_err, "Halaman hasil pindaian di PDF tidak dapat dibaca.")
+            ) from ocr_err
+    except (InvalidFormatError, CorruptDocumentError) as e:
+        raise _bad_request(str(e)) from e
+    except Exception as e:
+        raise _bad_request(
+            _user_message(e, "Gagal memproses dokumen. Pastikan file tidak rusak lalu coba lagi.")
+        ) from e
+
+
+async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_bytes: bytes) -> _PreparedVersion:
+    """PATH B: a single PDF or DOCX file."""
+    prepared = _PreparedVersion(type=_document_type(assignment, file_bytes, sub.filename), content="")
+    await _extract_document_text(prepared, file_bytes)
+
+    if not prepared.content or not prepared.content.strip():
+        raise _bad_request("Dokumen tidak memuat teks yang dapat diekstrak atau dinilai")
+
+    # A typed report with some scanned pages (handwritten working, signed sheets, appendices):
+    # the text layer misses those pages, so read them with OCR too.
+    if prepared.type == SubmissionType.PDF and prepared.scanned_pdf_pages is None:
+        mixed = await _ocr_image_pages_of_text_pdf(file_bytes)
+        if mixed is not None:
+            prepared.content, prepared.scanned_pdf_pages = mixed
+            prepared.raw_ocr_text = prepared.content
+            prepared.ocr_status = "SUCCESS"
+            prepared.page_count = len(prepared.scanned_pdf_pages)
+
+    prepared.file_url = storage.save_sync(sub.filename or "document.pdf", file_bytes)
+    prepared.file_name = sub.filename
+
+    # Rendered pages of a scanned PDF are kept as page previews.
+    for p in prepared.scanned_pdf_pages or []:
+        p_num = p["pageNumber"]
+        p_img_bytes = p.get("imageBytes")
+        if p_img_bytes:
+            p_storage_key = storage.save_sync(f"pdf_page_{p_num}.jpg", p_img_bytes)
+            prepared.saved_pages.append(
+                (p_num, p_storage_key, f"page_{p_num}.jpg", "image/jpeg", p.get("width", 0), p.get("height", 0))
             )
-        if assignment.submissionType == SubmissionType.PDF:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tugas ini memerlukan pengumpulan berupa file PDF",
+    return prepared
+
+
+def _prepare_text(assignment: Assignment, content: str | None) -> _PreparedVersion:
+    """PATH C: an answer typed in the browser."""
+    if not content or not content.strip():
+        raise _bad_request("Harap unggah file atau masukkan teks jawaban")
+    if assignment.submissionType == SubmissionType.PDF:
+        raise _bad_request("Tugas ini memerlukan pengumpulan berupa file PDF")
+    if assignment.submissionType == SubmissionType.DOCX:
+        raise _bad_request("Tugas ini memerlukan pengumpulan berupa file DOCX")
+    if len(content.encode("utf-8")) > 10 * 1024 * 1024:
+        raise _bad_request("Ukuran teks jawaban melebihi batas maksimum 10MB")
+    return _PreparedVersion(type=SubmissionType.TEXT, content=content.strip())
+
+
+def _scan_page_records(
+    prepared: _PreparedVersion, pages_meta: list[dict[str, Any]], version_id: str, user_id: str, assignment_id: str
+) -> list[SubmissionPage]:
+    page_meta_by_num = {int(p.get("pageNumber", 0)): p for p in pages_meta}
+    records = []
+    for p_num, p_key, p_fname, p_mime, p_w, p_h in prepared.saved_pages:
+        pm = page_meta_by_num.get(p_num, {})
+        records.append(
+            SubmissionPage(
+                submissionVersionId=version_id,
+                pageNumber=p_num,
+                imageUrl=p_key,
+                imageName=p_fname,
+                mimeType=p_mime,
+                width=p_w,
+                height=p_h,
+                extractedText=pm.get("extractedText"),
+                confirmedText=pm.get("confirmedText"),
+                ocrStatus=pm.get("status", "SUCCESS"),
+                ocrError=pm.get("error"),
+                source=pm.get("source", "IMAGE"),
+                **ocr_review.resolve_page_record(
+                    ocr_review.verify_meta(user_id, assignment_id, str(p_num), pm.get("ocrMeta")),
+                    pm.get("extractedText"),
+                    pm.get("confirmedText"),
+                ),
             )
-        if assignment.submissionType == SubmissionType.DOCX:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tugas ini memerlukan pengumpulan berupa file DOCX",
+        )
+    return records
+
+
+def _pdf_page_records(prepared: _PreparedVersion, version_id: str) -> list[SubmissionPage]:
+    pdf_page_by_num = {p["pageNumber"]: p for p in prepared.scanned_pdf_pages or []}
+    records = []
+    for p_num, p_key, p_fname, p_mime, p_w, p_h in prepared.saved_pages:
+        pm = pdf_page_by_num.get(p_num, {})
+        records.append(
+            SubmissionPage(
+                submissionVersionId=version_id,
+                pageNumber=p_num,
+                imageUrl=p_key,
+                imageName=p_fname,
+                mimeType=p_mime,
+                width=p_w,
+                height=p_h,
+                extractedText=pm.get("extractedText"),
+                confirmedText=pm.get("confirmedText"),
+                ocrStatus=pm.get("ocrStatus", "SUCCESS"),
+                ocrError=pm.get("error"),
+                source=pm.get("source", "PDF_IMAGE_PAGE"),
+                engine=pm.get("engine"),
+                ocrConfidence=pm.get("confidence"),
+                ocrTokens=int(pm.get("tokens") or 0),
             )
-        if len(content.encode("utf-8")) > 10 * 1024 * 1024:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Ukuran teks jawaban melebihi batas maksimum 10MB",
-            )
-        sub_type = SubmissionType.TEXT
-        extracted_content = content.strip()
-        saved_obj_key = None
+        )
+    return records
+
+
+def _record_version(
+    db: Session, prepared: _PreparedVersion, sub: _SubmissionForm, user_id: str, assignment_id: str
+) -> tuple[Submission, SubmissionVersion]:
+    submission = (
+        db.query(Submission)
+        .filter(Submission.assignmentId == assignment_id, Submission.mahasiswaId == user_id)
+        .first()
+    )
+    if not submission:
+        submission = Submission(assignmentId=assignment_id, mahasiswaId=user_id)
+        db.add(submission)
+        db.commit()
+        db.refresh(submission)
+
+    latest_ver = (
+        db.query(SubmissionVersion)
+        .filter(SubmissionVersion.submissionId == submission.id)
+        .order_by(SubmissionVersion.versionNumber.desc())
+        .first()
+    )
+    sub_version = SubmissionVersion(
+        submissionId=submission.id,
+        versionNumber=(latest_ver.versionNumber + 1) if latest_ver else 1,
+        type=prepared.type,
+        content=prepared.content,
+        fileUrl=prepared.file_url,
+        fileName=prepared.file_name,
+        rawOcrText=prepared.raw_ocr_text,
+        isEdited=prepared.is_edited,
+        ocrStatus=prepared.ocr_status,
+        pageCount=prepared.page_count,
+    )
+    db.add(sub_version)
+    db.commit()
+    db.refresh(sub_version)
+
+    if sub.is_scan and sub.pages_meta:
+        db.add_all(_scan_page_records(prepared, sub.pages_meta, sub_version.id, user_id, assignment_id))
+        db.commit()
+    elif prepared.scanned_pdf_pages:
+        db.add_all(_pdf_page_records(prepared, sub_version.id))
+        db.commit()
+
+    submission.activeVersionId = sub_version.id
+    db.commit()
+    return submission, sub_version
+
+
+def _discard_stored_files(prepared: _PreparedVersion, page_ref_keys: dict[int, str]) -> None:
+    if prepared.file_url:
+        storage.delete_sync(prepared.file_url)
+    for p_num, p_key, _, _, _, _ in prepared.saved_pages:
+        if page_ref_keys.get(p_num) == p_key:
+            continue  # stored by the OCR preview: keep it so the student can simply retry
+        with contextlib.suppress(Exception):
+            storage.delete_sync(p_key)
+
+
+@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("submit", max_requests=30, window_seconds=600))])
+async def submit_assignment(
+    class_id: str,
+    assignment_id: str,
+    request: Request,
+    # Large documents come straight from the browser with an upload ticket (Vercel body limit).
+    current_user: User = Depends(upload_user(PURPOSE_SUBMISSION)),
+    db: Session = Depends(get_db),
+):
+    assignment = _check_can_submit(db, current_user, class_id, assignment_id)
+    sub = await _parse_submission_request(request, current_user.id, assignment_id)
+
+    if sub.is_scan:
+        prepared = await _prepare_scan(assignment, sub, assignment_id)
+    elif sub.file_bytes is not None:
+        prepared = await _prepare_document(assignment, sub, sub.file_bytes)
+    else:
+        prepared = _prepare_text(assignment, sub.content)
 
     try:
-        # Find or create Submission
-        submission = (
-            db.query(Submission)
-            .filter(Submission.assignmentId == assignment_id, Submission.mahasiswaId == current_user.id)
-            .first()
-        )
-        if not submission:
-            submission = Submission(
-                assignmentId=assignment_id,
-                mahasiswaId=current_user.id,
-            )
-            db.add(submission)
-            db.commit()
-            db.refresh(submission)
-
-        latest_ver = (
-            db.query(SubmissionVersion)
-            .filter(SubmissionVersion.submissionId == submission.id)
-            .order_by(SubmissionVersion.versionNumber.desc())
-            .first()
-        )
-        next_ver_num = (latest_ver.versionNumber + 1) if latest_ver else 1
-
-        sub_version = SubmissionVersion(
-            submissionId=submission.id,
-            versionNumber=next_ver_num,
-            type=sub_type,
-            content=extracted_content,
-            fileUrl=file_url,
-            fileName=file_name,
-            rawOcrText=raw_ocr_text,
-            isEdited=is_edited_flag,
-            ocrStatus=ocr_status_val,
-            pageCount=page_count_val,
-        )
-        db.add(sub_version)
-        db.commit()
-        db.refresh(sub_version)
-
-        # Create SubmissionPage records if present
-        if is_scan_submission and pages_meta:
-            page_meta_by_num = {int(p.get("pageNumber", 0)): p for p in pages_meta}
-            for p_num, p_key, p_fname, p_mime, p_w, p_h in saved_page_keys:
-                pm = page_meta_by_num.get(p_num, {})
-                page_rec = SubmissionPage(
-                    submissionVersionId=sub_version.id,
-                    pageNumber=p_num,
-                    imageUrl=p_key,
-                    imageName=p_fname,
-                    mimeType=p_mime,
-                    width=p_w,
-                    height=p_h,
-                    extractedText=pm.get("extractedText"),
-                    confirmedText=pm.get("confirmedText"),
-                    ocrStatus=pm.get("status", "SUCCESS"),
-                    ocrError=pm.get("error"),
-                    source=pm.get("source", "IMAGE"),
-                    **ocr_review.resolve_page_record(
-                        ocr_review.verify_meta(current_user.id, assignment_id, str(p_num), pm.get("ocrMeta")),
-                        pm.get("extractedText"),
-                        pm.get("confirmedText"),
-                    ),
-                )
-                db.add(page_rec)
-            db.commit()
-        elif scanned_pdf_pages:
-            pdf_page_by_num = {p["pageNumber"]: p for p in scanned_pdf_pages}
-            for p_num, p_key, p_fname, p_mime, p_w, p_h in saved_page_keys:
-                pm = pdf_page_by_num.get(p_num, {})
-                page_rec = SubmissionPage(
-                    submissionVersionId=sub_version.id,
-                    pageNumber=p_num,
-                    imageUrl=p_key,
-                    imageName=p_fname,
-                    mimeType=p_mime,
-                    width=p_w,
-                    height=p_h,
-                    extractedText=pm.get("extractedText"),
-                    confirmedText=pm.get("confirmedText"),
-                    ocrStatus=pm.get("ocrStatus", "SUCCESS"),
-                    ocrError=pm.get("error"),
-                    source=pm.get("source", "PDF_IMAGE_PAGE"),
-                    engine=pm.get("engine"),
-                    ocrConfidence=pm.get("confidence"),
-                    ocrTokens=int(pm.get("tokens") or 0),
-                )
-                db.add(page_rec)
-            db.commit()
-
-        submission.activeVersionId = sub_version.id
-        db.commit()
+        submission, sub_version = _record_version(db, prepared, sub, current_user.id, assignment_id)
     except Exception as e:
         db.rollback()
-        if saved_obj_key:
-            storage.delete_sync(saved_obj_key)
-        for p_num, p_key, _, _, _, _ in saved_page_keys:
-            if page_ref_keys.get(p_num) == p_key:
-                continue  # stored by the OCR preview: keep it so the student can simply retry
-            with contextlib.suppress(Exception):
-                storage.delete_sync(p_key)
+        _discard_stored_files(prepared, sub.page_ref_keys)
         logger.error(f"Failed to record submission version: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

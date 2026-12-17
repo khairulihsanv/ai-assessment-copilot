@@ -563,6 +563,53 @@ def test_scan_submit_with_page_refs_reuses_preview_images(client, scan_test_env,
     assert "jawaban halaman 2" in version.content
 
 
+def test_failed_save_removes_new_files_but_keeps_preview_images(client, scan_test_env, db_session, monkeypatch):
+    from app.routers import submissions as submissions_module
+    from app.services.storage_service import storage
+
+    env = scan_test_env
+    base = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions"
+    auth = {"Authorization": f"Bearer {env['mhs_a_token']}"}
+
+    preview = client.post(
+        f"{base}/ocr-scan",
+        headers=auth,
+        data={"pageNumber": "1"},
+        files=[("files", ("hal1.jpg", create_test_image_bytes("Lembar 1"), "image/jpeg"))],
+    )
+    assert preview.status_code == 200, preview.text
+    ref = preview.json()["pages"][0]["pageRef"]
+    preview_key = ref.split(":")[0]
+
+    saved: list[str] = []
+    deleted: list[str] = []
+    real_save = storage.save_sync
+    monkeypatch.setattr(storage, "save_sync", lambda name, data: saved.append(real_save(name, data)) or saved[-1])
+    monkeypatch.setattr(storage, "delete_sync", deleted.append)
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(submissions_module.ocr_review, "resolve_page_record", fail)
+
+    pages_meta = [
+        {"pageNumber": n, "extractedText": f"ocr {n}", "confirmedText": f"jawaban halaman {n}", "status": "SUCCESS"}
+        for n in (1, 2)
+    ]
+    res = client.post(
+        base,
+        headers=auth,
+        data={"isScanSubmission": "true", "pages_meta": json.dumps(pages_meta), "page_ref_1": ref},
+        files=[("page_file_2", ("hal2.jpg", create_test_image_bytes("Lembar 2"), "image/jpeg"))],
+    )
+    assert res.status_code == 500, res.text
+    assert res.json()["detail"] == "Gagal menyimpan pengumpulan tugas ke database"
+    # The combined PDF and the newly uploaded page 2 go; the preview image of page 1 stays for a retry.
+    assert len(saved) == 2
+    assert sorted(deleted) == sorted(saved)
+    assert preview_key not in deleted
+
+
 def test_scan_submit_rejects_page_ref_of_another_student(client, scan_test_env):
     from app.routers.submissions import _page_ref
 
