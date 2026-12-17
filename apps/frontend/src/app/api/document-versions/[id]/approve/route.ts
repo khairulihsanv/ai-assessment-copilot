@@ -13,10 +13,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const { id } = await params;
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/document-versions/${encodeURIComponent(id)}/approve`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/document-versions/${encodeURIComponent(id)}/approve`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   const data = await res.json();
   if (!res.ok) return NextResponse.json(data, { status: res.status });

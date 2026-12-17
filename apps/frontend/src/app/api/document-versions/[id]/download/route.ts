@@ -13,9 +13,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/document-versions/${encodeURIComponent(id)}/download`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/document-versions/${encodeURIComponent(id)}/download`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({ error: "Download failed" }));

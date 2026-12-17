@@ -148,9 +148,7 @@ export function AssignmentCard({
             className={`flex items-center gap-1.5 ${isPastDue ? "text-destructive font-medium" : ""}`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>
-              Tenggat: {formatDeadline(due)}
-            </span>
+            <span>Tenggat: {formatDeadline(due)}</span>
           </div>
         </div>
 

@@ -67,7 +67,9 @@ export function SubmissionUploader({
 
   const validateAndSetFile = (file: File) => {
     if (file.size > MAX_FILE_SIZE) {
-      setErrorMessage(`Ukuran file terlalu besar (${fileSizeToString(file.size)}). Maksimal ${MAX_FILE_SIZE_MB}MB.`);
+      setErrorMessage(
+        `Ukuran file terlalu besar (${fileSizeToString(file.size)}). Maksimal ${MAX_FILE_SIZE_MB}MB.`,
+      );
       return;
     }
 

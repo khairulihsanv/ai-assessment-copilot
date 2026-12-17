@@ -19,8 +19,8 @@ export default async function AdminAiPage() {
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           Pilih provider dan model untuk setiap kebutuhan AI. Perubahan berlaku beberapa detik
-          setelah disimpan, tanpa memulai ulang server. Kunci API tidak dapat diubah dari sini: kunci
-          dipasang di environment server.
+          setelah disimpan, tanpa memulai ulang server. Kunci API tidak dapat diubah dari sini:
+          kunci dipasang di environment server.
         </p>
       </div>
       <AdminAiSettings />

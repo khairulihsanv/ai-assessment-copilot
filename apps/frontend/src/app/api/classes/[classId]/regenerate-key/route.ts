@@ -18,10 +18,13 @@ export async function POST(
   const { classId } = await params;
   const token = signInternalToken(session.user);
 
-  const res = await forwardToBackend(`${BACKEND_URL}/classes/${encodeURIComponent(classId)}/regenerate-key`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await forwardToBackend(
+    `${BACKEND_URL}/classes/${encodeURIComponent(classId)}/regenerate-key`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   const data = await res.json();
   if (!res.ok)

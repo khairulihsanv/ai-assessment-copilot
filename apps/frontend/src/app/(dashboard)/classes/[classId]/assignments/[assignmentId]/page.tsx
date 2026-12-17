@@ -113,9 +113,7 @@ export default async function AssignmentDetailPage({ params }: AssignmentDetailP
               className={`flex items-center gap-1.5 ${isPastDue ? "text-danger-fg font-semibold" : ""}`}
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>
-                Tenggat: {formatDeadline(due)}
-              </span>
+              <span>Tenggat: {formatDeadline(due)}</span>
             </div>
             <span aria-hidden="true" className="hidden sm:inline">
               •
@@ -149,7 +147,9 @@ export default async function AssignmentDetailPage({ params }: AssignmentDetailP
             </span>
           </div>
           <div className="p-4 rounded-lg bg-card border border-border shadow-none">
-            <span className="text-[11px] font-medium text-muted-foreground block">Jawaban masuk</span>
+            <span className="text-[11px] font-medium text-muted-foreground block">
+              Jawaban masuk
+            </span>
             <span className="font-display text-xl font-bold text-primary tabular">
               {submittedCount}
             </span>
@@ -257,7 +257,8 @@ export default async function AssignmentDetailPage({ params }: AssignmentDetailP
                     </span>
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Pilih &quot;Tinjau&quot; untuk membuka jawaban beserta draf AI. Nilai akhir tetap keputusan Anda.
+                    Pilih &quot;Tinjau&quot; untuk membuka jawaban beserta draf AI. Nilai akhir
+                    tetap keputusan Anda.
                   </p>
                 </div>
               </div>

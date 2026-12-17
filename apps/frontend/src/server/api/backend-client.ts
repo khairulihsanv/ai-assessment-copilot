@@ -1,4 +1,4 @@
-import { auth, getSessionToken } from "@/server/auth/auth";
+import { getSessionToken } from "@/server/auth/auth";
 import { forwardToBackend } from "@/server/auth/internal";
 import { getErrorMessage } from "@/shared/utils/api-error";
 

@@ -52,7 +52,8 @@ export function isCrossSiteMutation(input: {
   host: string | null;
   secFetchSite: string | null;
 }): boolean {
-  if (!input.pathname.startsWith("/api/") || SAFE_METHODS.has(input.method.toUpperCase())) return false;
+  if (!input.pathname.startsWith("/api/") || SAFE_METHODS.has(input.method.toUpperCase()))
+    return false;
   if (input.secFetchSite === "cross-site") return true;
   if (!input.origin || input.origin === "null") return input.origin === "null";
   try {

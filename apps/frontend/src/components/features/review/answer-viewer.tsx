@@ -286,7 +286,8 @@ export function AnswerViewer({
                   className={cn(
                     "tabular min-h-8 rounded-md border px-2.5 text-xs",
                     i === pageIndex ? "border-primary font-semibold" : "border-border",
-                    (p.flags?.length ?? 0) > 0 && "border-warning-border bg-warning-bg text-warning-fg",
+                    (p.flags?.length ?? 0) > 0 &&
+                      "border-warning-border bg-warning-bg text-warning-fg",
                   )}
                 >
                   {p.pageNumber}
@@ -310,7 +311,9 @@ export function AnswerViewer({
               >
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   {engineLabel(page.engine) && (
-                    <span className="rounded-full bg-muted px-2 py-0.5">{engineLabel(page.engine)}</span>
+                    <span className="rounded-full bg-muted px-2 py-0.5">
+                      {engineLabel(page.engine)}
+                    </span>
                   )}
                   {page.engine === "rapidocr" && typeof page.ocrConfidence === "number" && (
                     <span className="tabular rounded-full bg-muted px-2 py-0.5">
