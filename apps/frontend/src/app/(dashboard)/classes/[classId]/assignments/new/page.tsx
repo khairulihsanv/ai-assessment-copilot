@@ -8,7 +8,7 @@ interface NewAssignmentPageProps {
 }
 
 export const metadata = {
-  title: "Buat Tugas Baru — Dexa Assessment",
+  title: "Buat tugas — Dexa Assessment",
 };
 
 export default async function NewAssignmentPage({ params }: NewAssignmentPageProps) {
@@ -39,7 +39,7 @@ export default async function NewAssignmentPage({ params }: NewAssignmentPagePro
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in-50 duration-300">
+    <div className="mx-auto max-w-3xl">
       <CreateAssignmentForm classId={cls.id} className={cls.name} rubrics={cls.rubrics} />
     </div>
   );

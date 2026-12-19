@@ -1,9 +1,13 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import {
+  type CriterionResult,
+  CriterionResults,
+  ResultSheet,
+} from "@/components/features/result-sheet";
 import { fetchFromBackend } from "@/server/api/backend-client";
 import { auth } from "@/server/auth/auth";
-import { formatDateTime } from "@/shared/utils";
 
 interface ResultPageProps {
   params: Promise<{ classId: string; assignmentId: string }>;
@@ -25,11 +29,6 @@ interface FinalCriterion {
 
 export const metadata = { title: "Hasil penilaian" };
 
-const scoreFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
-function formatScore(n: number) {
-  return scoreFormat.format(n);
-}
-
 export default async function AssignmentResultPage({ params }: ResultPageProps) {
   const session = await auth();
   if (!session?.user) redirect("/login");
@@ -50,89 +49,44 @@ export default async function AssignmentResultPage({ params }: ResultPageProps) 
   const finalById = new Map<string, FinalCriterion>(
     ((grade.criteria ?? []) as FinalCriterion[]).map((c) => [c.criterionId, c]),
   );
-  const rows = rubricCriteria
-    .map((c) => ({ criterion: c, final: finalById.get(c.id) }))
-    .filter((r) => r.final && r.final.finalScore !== null && r.final.finalScore !== undefined);
+  const rows: CriterionResult[] = rubricCriteria.flatMap((c) => {
+    const final = finalById.get(c.id);
+    if (final?.finalScore === null || final?.finalScore === undefined) return [];
+    return [{ ...c, score: final.finalScore, feedback: final.finalFeedback }];
+  });
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6 pb-12">
       <Link
         href={`/classes/${classId}/assignments/${assignmentId}`}
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center gap-1 text-small text-muted-foreground hover:text-foreground"
       >
-        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        <ChevronLeft size={16} aria-hidden="true" />
         Kembali ke tugas
       </Link>
 
-      <header className="space-y-1">
-        <p className="text-sm text-muted-foreground">
-          {assignment.class.name} · {assignment.class.dosen.name}
+      <header>
+        <h1 className="text-page text-foreground">{assignment.title}</h1>
+        <p className="mt-0.5 text-body text-muted-foreground">
+          {assignment.class.name}, dosen pengampu {assignment.class.dosen.name}.
         </p>
-        <h1 className="text-[28px] font-semibold tracking-tight sm:text-[32px]">
-          {assignment.title}
-        </h1>
       </header>
 
-      <section aria-labelledby="final-heading" className="rounded-xl border border-border bg-card">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border p-5">
-          <div>
-            <h2 id="final-heading" className="text-sm font-medium text-muted-foreground">
-              Nilai & Evaluasi Akhir
-            </h2>
-            <p className="tabular mt-1 text-4xl font-semibold text-foreground">
-              {formatScore(grade.finalScore)}
-              <span className="text-lg font-normal text-muted-foreground">
-                {" "}
-                / {assignment.maxScore}
-              </span>
-            </p>
-          </div>
-          <p className="text-sm text-muted-foreground">Dirilis {formatDateTime(grade.createdAt)}</p>
-        </div>
-
+      <ResultSheet
+        score={grade.finalScore}
+        maxScore={assignment.maxScore}
+        feedback={grade.finalFeedback}
+        dosenName={assignment.class.dosen.name}
+        releasedAt={grade.createdAt}
+        isAIAssisted={grade.isAIAssisted}
+      >
         {rows.length > 0 && (
-          <div className="border-b border-border p-5">
-            <h3 className="text-sm font-semibold">Rincian per kriteria</h3>
-            <ul className="mt-3 divide-y divide-border">
-              {rows.map(({ criterion, final }) => {
-                const score = final?.finalScore ?? 0;
-                const pct =
-                  criterion.maxScore > 0 ? Math.min(100, (score / criterion.maxScore) * 100) : 0;
-                return (
-                  <li key={criterion.id} className="py-3">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-sm font-medium">{criterion.label}</span>
-                      <span className="tabular shrink-0 text-sm">
-                        <span className="font-semibold">{formatScore(score)}</span>
-                        <span className="text-muted-foreground"> / {criterion.maxScore}</span>
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden="true">
-                      <div className="h-1.5 rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                    </div>
-                    {final?.finalFeedback && (
-                      <p className="mt-2 text-sm whitespace-pre-wrap text-muted-foreground">
-                        {final.finalFeedback}
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs text-muted-foreground">Bobot {criterion.weight}%</p>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          <>
+            <h3 className="sr-only">Rincian per kriteria</h3>
+            <CriterionResults rows={rows} />
+          </>
         )}
-
-        <div className="p-5">
-          <h3 className="text-sm font-semibold">Umpan balik dosen</h3>
-          <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap">{grade.finalFeedback}</p>
-        </div>
-      </section>
-
-      <p className="text-xs text-muted-foreground">
-        Nilai ini ditetapkan dan dirilis oleh dosen pengampu
-        {grade.isAIAssisted ? ", dengan bantuan draf AI yang sudah ditinjau." : "."}
-      </p>
+      </ResultSheet>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertCircle, ChevronLeft, Clock, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, ChevronLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -105,113 +106,83 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 pb-12 animate-in fade-in-50 duration-300">
-      {/* Back Link */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link
-          href={`/classes/${classId}`}
-          className="hover:text-primary flex items-center gap-1.5 transition-colors font-medium"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          <span>Kembali ke Kelas {className}</span>
-        </Link>
-      </div>
+    <form onSubmit={handleSubmit} className="space-y-6 pb-12">
+      <Link
+        href={`/classes/${classId}`}
+        className="inline-flex items-center gap-1 text-small text-muted-foreground hover:text-foreground"
+      >
+        <ChevronLeft size={16} aria-hidden="true" />
+        {className}
+      </Link>
 
-      <div className="border-b border-border pb-4">
-        <div className="flex items-center gap-2 mb-1.5">
-          <span className="font-mono text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">
-            Assignment Designer
-          </span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-semibold font-display text-foreground">
-          Buat Tugas Baru
-        </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Rancang instruksi penugasan dan kaitkan dengan rubrik AI untuk mempermudah evaluasi
-          otomatis.
+      <header>
+        <h1 className="text-page text-foreground">Buat tugas</h1>
+        <p className="mt-0.5 text-body text-muted-foreground">
+          Tugas langsung terlihat oleh mahasiswa {className} setelah diterbitkan.
         </p>
-      </div>
+      </header>
 
       {error && (
-        <div className="p-3.5 text-xs rounded-lg bg-danger-bg border border-danger-border text-danger-fg font-medium flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
-          <span>{error}</span>
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-danger-border bg-danger-bg p-3.5 text-small font-medium text-danger-fg"
+        >
+          <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+          {error}
         </div>
       )}
 
-      <div className="p-7 rounded-xl border border-border bg-card space-y-6 shadow-none">
-        {/* Title */}
+      <div className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-7">
         <div className="space-y-1.5">
-          <Label htmlFor="title" className="text-xs font-semibold text-foreground">
-            Judul Penugasan <span className="text-danger-fg">*</span>
-          </Label>
+          <Label htmlFor="title">Judul</Label>
           <Input
             id="title"
-            placeholder="cth. Tugas 1 — Analisis Arsitektur Aplikasi Web & REST API"
+            placeholder="Contoh: Esai 1, normalisasi basis data"
             value={formData.title}
             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
             required
             disabled={loading}
-            className="rounded-lg bg-muted/50 border-border focus:border-primary focus:bg-card text-xs h-10 font-medium"
           />
         </div>
 
-        {/* Instructions */}
         <div className="space-y-1.5">
-          <Label htmlFor="instructions" className="text-xs font-semibold text-foreground">
-            Instruksi & Soal Tugas <span className="text-danger-fg">*</span>
-          </Label>
+          <Label htmlFor="instructions">Instruksi</Label>
           <Textarea
             id="instructions"
-            placeholder="Tuliskan petunjuk pengerjaan, pertanyaan atau studi kasus, format jawaban yang diharapkan, serta referensi pendukung..."
+            aria-describedby="instructions-hint"
+            placeholder="Pertanyaan atau studi kasus, format jawaban yang diharapkan, dan referensi yang boleh dipakai."
             rows={7}
             value={formData.instructions}
             onChange={(e) => setFormData({ ...formData, instructions: e.target.value })}
             required
             disabled={loading}
-            className="rounded-lg bg-muted/50 border-border focus:border-primary focus:bg-card text-xs leading-relaxed"
           />
-          <p className="text-[11px] text-muted-foreground">
-            Instruksi ini akan dibaca oleh AI Copilot untuk memahami konteks jawaban yang diharapkan
-            dari mahasiswa.
+          <p id="instructions-hint" className="text-small text-muted-foreground">
+            AI membaca instruksi ini saat menyusun draf nilai.
           </p>
         </div>
 
-        {/* Two-column layout for settings */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
-          {/* Submission Type */}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="submissionType" className="text-xs font-semibold text-foreground">
-              Format Pengumpulan Jawaban
-            </Label>
+            <Label htmlFor="submissionType">Format jawaban</Label>
             <Select
               value={formData.submissionType}
               onValueChange={(val) => setFormData({ ...formData, submissionType: val ?? "ANY" })}
             >
-              <SelectTrigger
-                id="submissionType"
-                className="rounded-lg bg-muted/50 border-border text-xs h-10"
-              >
-                <SelectValue placeholder="Pilih Format" />
+              <SelectTrigger id="submissionType" className="w-full">
+                <SelectValue placeholder="Pilih format" />
               </SelectTrigger>
-              <SelectContent className="rounded-lg border-border">
-                <SelectItem value="ANY">Bebas (File Dokumen atau Teks Esai)</SelectItem>
-                <SelectItem value="PDF">Dokumen PDF (.pdf)</SelectItem>
-                <SelectItem value="DOCX">Microsoft Word (.docx)</SelectItem>
-                <SelectItem value="TEXT">Teks Langsung / Esai Online</SelectItem>
+              <SelectContent>
+                <SelectItem value="ANY">Teks atau file</SelectItem>
+                <SelectItem value="PDF">PDF (.pdf)</SelectItem>
+                <SelectItem value="DOCX">Word (.docx)</SelectItem>
+                <SelectItem value="TEXT">Teks langsung</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          {/* Due Date */}
           <div className="space-y-1.5">
-            <Label
-              htmlFor="dueDate"
-              className="text-xs font-semibold text-foreground flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5 text-primary" />
-              Tenggat Waktu (Deadline) <span className="text-danger-fg">*</span>
-            </Label>
+            <Label htmlFor="dueDate">Tenggat</Label>
             <Input
               id="dueDate"
               type="datetime-local"
@@ -219,15 +190,12 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
               onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
               required
               disabled={loading}
-              className="rounded-lg bg-muted/50 border-border focus:border-primary focus:bg-card text-xs h-10 font-mono"
+              className="tabular-nums"
             />
           </div>
 
-          {/* Max Score */}
           <div className="space-y-1.5">
-            <Label htmlFor="maxScore" className="text-xs font-semibold text-foreground">
-              Skor Maksimal
-            </Label>
+            <Label htmlFor="maxScore">Skor maksimal</Label>
             <Input
               id="maxScore"
               type="number"
@@ -239,25 +207,18 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
               }
               required
               disabled={loading}
-              className="rounded-lg bg-muted/50 border-border focus:border-primary focus:bg-card text-xs h-10 font-mono font-bold"
+              className="tabular-nums"
             />
           </div>
 
-          {/* Rubric Selection */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label
-                htmlFor="rubricSelect"
-                className="text-xs font-semibold text-foreground flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-primary" />
-                Rubrik Penilaian AI
-              </Label>
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="rubricSelect">Rubrik</Label>
               <Link
                 href={`/classes/${classId}/rubrics`}
-                className="text-[11px] text-primary font-bold hover:underline"
+                className="text-small font-medium text-primary hover:underline"
               >
-                + Kelola Rubrik
+                Kelola rubrik
               </Link>
             </div>
             <Select
@@ -266,14 +227,11 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
                 setFormData({ ...formData, rubricId: val === "none" ? "" : (val ?? "") })
               }
             >
-              <SelectTrigger
-                id="rubricSelect"
-                className="rounded-lg bg-muted/50 border-border text-xs h-10"
-              >
-                <SelectValue placeholder="Pilih Rubrik Penilaian" />
+              <SelectTrigger id="rubricSelect" aria-describedby="rubric-hint" className="w-full">
+                <SelectValue placeholder="Pilih rubrik" />
               </SelectTrigger>
-              <SelectContent className="rounded-lg border-border">
-                <SelectItem value="none">Tanpa Rubrik (Evaluasi AI memerlukan rubrik)</SelectItem>
+              <SelectContent>
+                <SelectItem value="none">Tanpa rubrik</SelectItem>
                 {rubrics.map((r) => (
                   <SelectItem key={r.id} value={r.id}>
                     {r.title} ({r.criteria.length} kriteria)
@@ -281,48 +239,34 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground mt-1.5 leading-relaxed">
-              Pilih rubrik penilaian untuk tugas ini. Tugas dapat disimpan tanpa rubrik, namun
-              evaluasi AI memerlukan rubrik dengan kriteria penilaian sebelum dapat dijalankan.
+            <p id="rubric-hint" className="text-small text-muted-foreground">
+              Tanpa rubrik, AI tidak menyusun draf dan Anda menilai sendiri.
             </p>
           </div>
         </div>
 
-        {/* Allow Late Submissions Toggle */}
-        <div className="flex items-center gap-3 pt-3 border-t border-border">
+        <div className="flex items-start gap-3 border-t border-border pt-5">
           <input
             type="checkbox"
             id="allowLate"
             checked={formData.allowLateSubmission}
             onChange={(e) => setFormData({ ...formData, allowLateSubmission: e.target.checked })}
-            className="w-4 h-4 rounded accent-primary cursor-pointer"
+            className="mt-0.5 size-4 cursor-pointer rounded accent-primary"
           />
-          <Label
-            htmlFor="allowLate"
-            className="text-xs text-muted-foreground cursor-pointer select-none"
-          >
-            Izinkan pengumpulan terlambat setelah tenggat waktu (akan ditandai status Terlambat)
+          <Label htmlFor="allowLate" className="cursor-pointer font-normal text-muted-foreground">
+            Terima jawaban setelah tenggat. Jawaban itu ditandai terlambat.
           </Label>
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-3 pt-2">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          disabled={loading}
-          className="px-5 py-2.5 rounded-full border border-border text-foreground hover:bg-muted text-xs font-bold transition cursor-pointer"
-        >
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <Button type="button" variant="outline" onClick={() => router.back()} disabled={loading}>
           Batal
-        </button>
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs px-7 py-3 rounded-full shadow-none hover:shadow transition-all disabled:opacity-60 cursor-pointer active:scale-[0.99]"
-        >
-          {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>Terbitkan Tugas</span>
-        </button>
+        </Button>
+        <Button type="submit" disabled={loading}>
+          {loading && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+          Terbitkan tugas
+        </Button>
       </div>
     </form>
   );

@@ -1,18 +1,5 @@
 .dashboard { display: flex; flex-direction: column; gap: 20px; }
 
-/* Three real numbers in one strip, divided by lines rather than three separate cards. */
-.summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card);
-}
-.summaryItem { min-width: 0; padding: 14px 16px; }
-.summaryItem + .summaryItem { border-left: 1px solid var(--border); }
-.summaryItem dd { margin: 0; }
-
 .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .aside { display: grid; gap: 20px; min-width: 0; }
 
@@ -77,16 +64,11 @@
 .dialogHeading button:hover { background: var(--muted); }
 .taskDialog ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .taskDialog li a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; font-weight: 600; }
-.taskDialog li a span { flex: 1; min-width: 0; }
+.taskDialog li a > span:not([aria-hidden="true"]) { flex: 1; min-width: 0; }
 .taskDialog li a:hover { background: var(--secondary); color: var(--secondary-foreground); }
 
 @media (pointer: coarse) {
   .primaryAction, .secondaryAction, .rowLink, .textLink { min-height: 44px; }
-}
-
-@media (max-width: 559px) {
-  .summary { grid-template-columns: 1fr 1fr; }
-  .summaryItem:nth-child(3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
 }
 
 @media (min-width: 768px) {

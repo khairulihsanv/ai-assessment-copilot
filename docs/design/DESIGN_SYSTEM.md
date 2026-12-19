@@ -120,3 +120,39 @@ Setiap halaman menampilkan tiga keadaan: memuat (render server atau skeleton lok
 - Fokus terlihat (`--ring`, 2 px) pada semua kontrol, termasuk tautan baris.
 - Progres AI dan OCR diumumkan dengan `aria-live="polite"` (diterapkan per halaman setelah checkpoint).
 - Drawer dan dialog memakai `<dialog>` native: fokus terkurung dan Escape menutup.
+
+## 6. Anti-slop: supaya tidak terlihat "dibuat AI"
+
+Dicek di setiap kelompok halaman sebelum commit, termasuk landing dan Asisten Dexa.
+
+### Yang dihindari (kecuali punya fungsi nyata)
+- **Label kecil huruf kapital renggang** (`uppercase tracking-wider`, font mono 9–10 px) di atas atau di dalam konten. Gunakan kalimat biasa, ukuran `text-small`.
+- **Gabungan meta dengan titik tengah** ("Kelas A · 38 mahasiswa · 3 tugas"). Pisahkan jadi kolom/label yang jelas, atau tulis kalimat.
+- **Kartu seragam di mana-mana**: konten dipotong jadi kotak-kotak identik dengan radius dan bayangan sama. Kartu hanya untuk benda yang bisa diklik/dipilih; sisanya daftar, tabel, atau teks.
+- **Gradien sebagai hiasan**, latar titik-titik, glow, blob. Gradien hanya boleh di logo (ikon aplikasi).
+- **Tanda panah "→"** ditempel di setiap tombol/tautan. Label tombol sudah cukup.
+- **Satu kata di judul diberi warna/italic/garis bawah** untuk "aksen".
+- **Angka besar + label kecil** sebagai hiasan statistik; angka hanya jika data asli dan berguna.
+- **Animasi masuk di setiap bagian** (fade/slide saat scroll), hover melayang di setiap kartu. Gerak hanya untuk menjawab aksi pengguna, plus satu momen di landing (burung hantu).
+- **Emoji** sebagai ikon; pakai ikon garis yang sama di seluruh aplikasi.
+- **Teks pemasaran kosong**: "revolusioner", "cerdas", "seamless", "0% halusinasi", angka yang dikarang.
+
+### Yang menjadi ciri Dexa
+- **Bahasa visual draf vs keputusan**: amber putus-putus = saran AI, hijau padat = keputusan dosen. Ini satu-satunya "warna berani" di halaman kerja.
+- **Burung hantu** sebagai satu-satunya karakter. Muncul di landing, login, empty state, dan Asisten. Tidak ditiru dengan maskot lain.
+- **Kutipan bukti** dari jawaban mahasiswa tampil sebagai kutipan sungguhan (dengan halaman/sumber), bukan ringkasan generik.
+- **Tulisan langsung dan sopan**: kata kerja jelas ("Rilis nilai", "Gabung kelas"); nama tombol sama dengan nama hasilnya ("Rilis nilai" → "Nilai dirilis").
+- Kepadatan informasi ala ruang kerja: tabel rapat dan rata kiri, bukan hero dan kartu besar di halaman kerja.
+
+### Checklist per halaman
+1. Ada label kapital renggang, titik tengah, atau "→"? Ganti.
+2. Apakah setiap kartu/garis/nomor memberi informasi? Nomor hanya untuk urutan nyata.
+3. Hanya satu elemen yang "berani" per layar.
+4. Semua teks bisa dibaca orang awam tanpa istilah sistem.
+5. Animasi hanya merespons aksi pengguna; `prefers-reduced-motion` dihormati.
+
+### Temuan yang sudah ada (diperbaiki saat kelompok halamannya didesain ulang)
+- Label mono kapital 9–10 px: `rubric-editor.tsx:616,668`, `rubric-management-view.tsx:400,419`, `assignments-view.tsx:225,402`, header tabel `admin-ai-settings.tsx:523`.
+- Titik tengah di meta dashboard dosen: `dosen-dashboard.tsx:194,311`.
+- Preview landing (17 Des 2026) masih memakai titik tengah di badge ("Draf AI · 32 / 40") dan kartu FAQ seragam; diperbaiki saat landing dibangun.
+- Kode gabung kelas (`join-class-*.tsx`) tetap huruf kapital: itu fungsi (kode), bukan hiasan.

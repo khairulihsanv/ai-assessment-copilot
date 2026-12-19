@@ -28,7 +28,7 @@ test.describe
 
       // 2. Navigasi ke Halaman Kelas
       await page.goto("/classes");
-      await expect(page.locator("h1")).toContainText("Kelas Anda");
+      await expect(page.locator("h1")).toHaveText("Kelas");
 
       // 3. Buat Kelas Baru melalui Modal
       const buatKelasBtn = page.locator("button:has-text('Buat Kelas Baru')").first();
@@ -124,8 +124,11 @@ test.describe
       // 9. Verifikasi kedua tugas tersimpan dengan rubrik berbeda di kelas
       expect(createdAssignmentId).not.toEqual(createdAssignmentId2);
       await page.goto(`/classes/${createdClassId}`);
-      await expect(page.locator(`text=${createdAssignmentTitle}`)).toBeVisible();
-      await expect(page.locator(`text=${createdAssignmentTitle2}`)).toBeVisible();
+      // Each task is a row of the class's task table (the deadline timeline names it too).
+      const taskTable = page.getByRole("table", { name: "Tugas di kelas ini" });
+      for (const title of [createdAssignmentTitle, createdAssignmentTitle2]) {
+        await expect(taskTable.getByRole("link", { name: title, exact: true })).toBeVisible();
+      }
 
       await dosenContext.close();
     });
@@ -241,7 +244,7 @@ test.describe
       // 2. Verifikasi Mahasiswa BELUM Melihat Nilai Sebelum Dirilis
       await studentPage.goto(`/classes/${createdClassId}/assignments/${createdAssignmentId}`);
       // Nilai akhir belum muncul di UI mahasiswa
-      await expect(studentPage.locator("text=Nilai & Evaluasi Akhir")).not.toBeVisible();
+      await expect(studentPage.getByRole("heading", { name: "Nilai akhir" })).not.toBeVisible();
 
       // 3. Dosen MENJALANKAN Evaluasi AI melalui UI
       const startAiBtn = dosenPage.getByRole("button", { name: "Jalankan AI", exact: true });
@@ -254,7 +257,7 @@ test.describe
 
       // Verifikasi draf AI tetap privat dan tidak terlihat oleh mahasiswa
       await studentPage.reload();
-      await expect(studentPage.locator("text=Nilai & Evaluasi Akhir")).not.toBeVisible();
+      await expect(studentPage.getByRole("heading", { name: "Nilai akhir" })).not.toBeVisible();
 
       // Dosen menerima semua saran, lalu mengubah setiap skor final ke skor maksimal kriteria
       await acceptAllBtn.click();
@@ -281,7 +284,7 @@ test.describe
 
       // 5. Mahasiswa Reload dan Melihat Nilai yang Dirilis Beserta Feedback
       await studentPage.reload();
-      await expect(studentPage.locator("text=Nilai & Evaluasi Akhir")).toBeVisible({
+      await expect(studentPage.getByRole("heading", { name: "Nilai akhir" })).toBeVisible({
         timeout: 10000,
       });
       await expect(studentPage.locator("text=100 / 100")).toBeVisible();
@@ -307,7 +310,7 @@ test.describe
 
       // Mahasiswa melihat nilai 0 secara sah
       await studentPage.reload();
-      await expect(studentPage.locator("text=Nilai & Evaluasi Akhir")).toBeVisible({
+      await expect(studentPage.getByRole("heading", { name: "Nilai akhir" })).toBeVisible({
         timeout: 10000,
       });
       await expect(studentPage.locator("text=0 / 100")).toBeVisible();

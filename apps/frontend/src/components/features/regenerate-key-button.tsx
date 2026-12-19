@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, Copy, Key, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getErrorMessage } from "@/shared/utils/api-error";
+import { CopyTextButton } from "./copy-text-button";
 
 interface RegenerateKeyButtonProps {
   classId: string;
@@ -14,13 +15,6 @@ export function RegenerateKeyButton({ classId, initialKey }: RegenerateKeyButton
   const router = useRouter();
   const [currentKey, setCurrentKey] = useState(initialKey);
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(currentKey);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const handleRegenerate = async () => {
     if (
@@ -51,44 +45,20 @@ export function RegenerateKeyButton({ classId, initialKey }: RegenerateKeyButton
   };
 
   return (
-    <div className="flex items-center gap-2 bg-muted/50 p-2 rounded-lg border border-border">
-      <div className="flex items-center gap-2 px-3 py-1.5 bg-card rounded-xl border border-border shadow-none">
-        <Key className="w-4 h-4 text-primary" />
-        <span
-          id="classEnrollmentKey"
-          className="font-mono text-sm font-semibold tracking-wider text-foreground"
-        >
-          {currentKey}
-        </span>
-      </div>
-
-      <button
-        type="button"
-        onClick={handleCopy}
-        title="Salin Kode Kelas"
-        className="h-9 px-3 rounded-xl border border-border bg-card hover:bg-secondary flex items-center gap-1.5 text-xs text-foreground hover:text-secondary-foreground font-bold transition shadow-none cursor-pointer"
-      >
-        {copied ? (
-          <>
-            <Check className="w-3.5 h-3.5 text-success-fg" />
-            <span className="text-success-fg">Tersalin</span>
-          </>
-        ) : (
-          <>
-            <Copy className="w-3.5 h-3.5" />
-            <span>Salin</span>
-          </>
-        )}
-      </button>
-
+    <div className="flex items-center gap-1">
+      <span id="classEnrollmentKey" className="font-mono text-section font-semibold tracking-wider">
+        {currentKey}
+      </span>
+      <CopyTextButton text={currentKey} label="kode kelas" />
       <button
         type="button"
         onClick={handleRegenerate}
         disabled={loading}
-        title="Acak Ulang Kode"
-        className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-danger-bg flex items-center justify-center text-muted-foreground hover:text-danger-fg transition shadow-none cursor-pointer disabled:opacity-50"
+        aria-label="Buat ulang kode kelas"
+        title="Buat ulang kode kelas"
+        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 pointer-coarse:size-11"
       >
-        <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+        <RefreshCw size={16} className={loading ? "animate-spin" : undefined} aria-hidden="true" />
       </button>
     </div>
   );

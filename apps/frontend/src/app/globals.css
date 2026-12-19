@@ -9,7 +9,7 @@
 /* ─── Custom Theme (Tailwind v4 CSS-first config) ─── */
 @theme {
 	/* Typography */
-	--font-display: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+	--font-display: var(--font-bricolage), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 	--font-body: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "JetBrains Mono", ui-monospace, monospace;
 
@@ -61,7 +61,7 @@
 	--color-danger-500: oklch(0.65 0.18 20);
 	--color-danger-600: oklch(0.55 0.18 20);
 
-	/* Type scale (workspace). One family; size, weight and line height carry the hierarchy.
+	/* Type scale (workspace). Headings use the display family (Bricolage Grotesque), everything else Inter.
 	   Use text-page for the h1 of a page, text-section for h2, text-body for running text. */
 	--text-caption: 0.75rem;
 	--text-caption--line-height: 1rem;
@@ -73,10 +73,13 @@
 	--text-lead--line-height: 1.5rem;
 	--text-section: 1.125rem;
 	--text-section--line-height: 1.625rem;
-	--text-page: 1.5rem;
-	--text-page--line-height: 2rem;
-	--text-display: 1.875rem;
-	--text-display--line-height: 2.375rem;
+	--text-page: 1.875rem;
+	--text-page--line-height: 2.25rem;
+	--text-display: 2.25rem;
+	--text-display--line-height: 2.625rem;
+	/* The one sentence a dashboard opens with. */
+	--text-hero: 2.75rem;
+	--text-hero--line-height: 3rem;
 
 	/* Floating layers only (menus, dialogs, toasts). Panels are separated by borders, not shadows. */
 	--shadow-overlay: 0 12px 32px -8px rgb(17 24 20 / 0.18), 0 2px 6px -2px rgb(17 24 20 / 0.08);
@@ -208,15 +211,16 @@
 	--illus-mustard: #f2b94b;
 	--illus-coral: #f0826c;
 	--illus-highlight: #f6d774;
-	/* Frame, class covers (white text) and soft tiles (--tile-ink text) */
+	/* Frame, class marks (white text) and soft tiles (--tile-ink text) */
 	--workspace-outer: #e8e8e2;
 	--topbar-bg: #f7f7f5;
-	--cover-text: #fff;
-	--cover-1: #03633e;
-	--cover-2: #0b4f36;
-	--cover-3: #12704c;
-	--cover-4: #0d5c57;
-	--cover-5: #33533f;
+	/* One colour per class, the same on every page. Never green or amber: those two mean
+	   "lecturer decision" and "AI draft". White text passes 4.5:1 on each. */
+	--class-1: #3b4a9e;
+	--class-2: #0f6e6e;
+	--class-3: #7a3e6b;
+	--class-4: #2f5d8a;
+	--class-5: #8a4b2a;
 	--tile-ink: #111111;
 	--tile-1: #d9f2e4;
 	--tile-2: #f2ecdc;
@@ -284,6 +288,11 @@
 	--draft-fg: #f0d28c;
 	--decision-bg: #5fdca5;
 	--decision-fg: #06281a;
+	--class-1: #5563b8;
+	--class-2: #178080;
+	--class-3: #8f4f80;
+	--class-4: #3f72a3;
+	--class-5: #9a5a36;
 
 	--success-bg: #16301f;
 	--success-border: #2f5a43;
@@ -398,10 +407,7 @@ body:has([data-workspace]) {
 }
 
 /* ─── Base Styles ─── */
-* {
-	border-color: var(--border);
-}
-
+/* Default border colour lives in @layer base below, so utilities like border-primary win. */
 body {
 	font-family: var(--font-body), sans-serif;
 	background-color: var(--background);
@@ -588,7 +594,7 @@ mark.evidence sup {
 }
 
 @theme inline {
-	--font-heading: var(--font-sans);
+	--font-heading: var(--font-bricolage), var(--font-sans);
 	--font-sans: var(--font-inter);
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-sidebar-border: var(--sidebar-border);

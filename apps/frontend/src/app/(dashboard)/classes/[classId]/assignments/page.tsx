@@ -1,16 +1,19 @@
-import { ArrowRight, ChevronLeft, FileText, Layers, Plus } from "lucide-react";
+import { ChevronLeft, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ClassMark } from "@/components/features/class-mark";
+import { type ClassTask, ClassTaskTable } from "@/components/features/class-task-table";
+import { buttonVariants } from "@/components/ui/button";
 import { fetchFromBackend } from "@/server/api/backend-client";
 import { auth } from "@/server/auth/auth";
-import { formatRelativeTime } from "@/shared/utils";
+import { cn } from "@/shared/utils";
 
 interface ClassAssignmentsPageProps {
   params: Promise<{ classId: string }>;
 }
 
 export const metadata = {
-  title: "Daftar Tugas Kelas — Dexa Assessment",
+  title: "Tugas kelas — Dexa Assessment",
 };
 
 export default async function ClassAssignmentsPage({ params }: ClassAssignmentsPageProps) {
@@ -18,125 +21,76 @@ export default async function ClassAssignmentsPage({ params }: ClassAssignmentsP
   if (!session?.user) redirect("/login");
 
   const { classId } = await params;
-
   const res = await fetchFromBackend(`/classes/${classId}`, {
     userId: session.user.id,
     role: session.user.role,
   });
-
-  if (res.status === 404 || res.status === 403) notFound();
   if (!res.ok) notFound();
 
   const cls = await res.json();
   const isDosen = session.user.role === "DOSEN" && cls.dosenId === session.user.id;
+  const assignments: ClassTask[] = cls.assignments;
 
   return (
-    <div className="space-y-6 pb-12 animate-in fade-in-50 duration-300">
-      {/* Header & Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href={`/classes/${classId}`} className="hover:text-primary flex items-center gap-1">
-          <ChevronLeft size={14} />
-          <span>Kembali ke Kelas {cls.name}</span>
-        </Link>
-      </div>
+    <div className="space-y-6 pb-12">
+      <Link
+        href={`/classes/${classId}`}
+        className="inline-flex items-center gap-1 text-small text-muted-foreground hover:text-foreground"
+      >
+        <ChevronLeft size={16} aria-hidden="true" />
+        {cls.name}
+      </Link>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-foreground">
-              {cls.subject || "SV-TI"}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {cls._count.enrollments} Mahasiswa Terdaftar
-            </span>
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground mt-1">
-            Manajemen Tugas: {cls.name}
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Daftar tugas, tenggat waktu pengumpulan, dan rubrik evaluasi AI
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <ClassMark classId={cls.id} name={cls.name} size="md" />
+        <div className="min-w-0 flex-1 basis-56">
+          <h1 className="text-page text-foreground">Tugas {cls.name}</h1>
+          <p className="mt-0.5 text-body text-muted-foreground">
+            {assignments.length} tugas untuk {cls._count.enrollments} mahasiswa.
           </p>
         </div>
-
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/classes/${classId}/rubrics`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-card border border-border text-xs font-bold text-primary hover:bg-muted transition shadow-none"
+            className={buttonVariants({ variant: "outline" })}
           >
-            <Layers size={14} />
-            <span>Rubrik Kelas</span>
+            Rubrik kelas
           </Link>
           {isDosen && (
-            <Link
-              href={`/classes/${classId}/assignments/new`}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 shadow-none transition active:scale-[0.98]"
-            >
-              <Plus size={15} />
-              <span>+ Buat Tugas Baru</span>
+            <Link href={`/classes/${classId}/assignments/new`} className={buttonVariants()}>
+              <Plus size={18} aria-hidden="true" />
+              Buat tugas
             </Link>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Assignments Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {cls.assignments.length > 0 ? (
-          cls.assignments.map((asmt: any) => (
-            <div
-              key={asmt.id}
-              className="p-5 rounded-lg bg-card border border-border shadow-none flex flex-col justify-between hover:shadow-none transition"
+      {assignments.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border px-5 py-8">
+          <h2 className="text-body font-semibold">Belum ada tugas</h2>
+          <p className="mt-1 max-w-prose text-small text-muted-foreground">
+            {isDosen
+              ? "Buat tugas pertama dan pilih rubrik yang dipakai untuk menilainya."
+              : "Dosen pengampu belum memberikan tugas di kelas ini."}
+          </p>
+          {isDosen && (
+            <Link
+              href={`/classes/${classId}/assignments/new`}
+              className={cn(buttonVariants(), "mt-4")}
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-primary">
-                    {asmt.maxScore} Poin
-                  </span>
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    {asmt._count.submissions} jawaban
-                  </span>
-                </div>
-                <h3 className="font-display text-base font-bold text-foreground">{asmt.title}</h3>
-                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                  {asmt.instructions}
-                </p>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  Tenggat: {formatRelativeTime(asmt.dueDate)}
-                </span>
-                <Link
-                  href={`/classes/${classId}/assignments/${asmt.id}`}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-                >
-                  <span>Buka Studio</span>
-                  <ArrowRight size={13} />
-                </Link>
-              </div>
-            </div>
-          ))
-        ) : (
-          <div className="col-span-full p-12 text-center bg-card rounded-lg border border-dashed border-border space-y-3">
-            <FileText size={32} className="mx-auto text-muted-foreground" />
-            <h3 className="font-display text-base font-bold text-foreground">
-              Belum Ada Tugas di Kelas Ini
-            </h3>
-            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              Rilis penugasan pertama lengkap dengan rubrik analitis untuk memfasilitasi evaluasi AI
-              Copilot.
-            </p>
-            {isDosen && (
-              <Link
-                href={`/classes/${classId}/assignments/new`}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-none hover:bg-primary/90"
-              >
-                <Plus size={14} />
-                <span>Buat Tugas Sekarang</span>
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
+              Buat tugas pertama
+            </Link>
+          )}
+        </div>
+      ) : (
+        <ClassTaskTable
+          classId={cls.id}
+          tasks={assignments}
+          isDosen={isDosen}
+          userId={session.user.id}
+          studentCount={cls._count.enrollments}
+        />
+      )}
     </div>
   );
 }
