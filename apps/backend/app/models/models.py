@@ -121,9 +121,7 @@ class Enrollment(Base):
     classId = Column(String, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False)
     mahasiswaId = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("classId", "mahasiswaId", name="enrollments_classId_mahasiswaId_key"),
-    )
+    __table_args__ = (UniqueConstraint("classId", "mahasiswaId", name="enrollments_classId_mahasiswaId_key"),)
 
     class_ = relationship("Class", back_populates="enrollments")
     user = relationship("User", back_populates="enrollments")
@@ -141,7 +139,12 @@ class Rubric(Base):
 
     class_ = relationship("Class", back_populates="rubrics")
     created_by = relationship("User", back_populates="created_rubrics")
-    criteria = relationship("RubricCriterion", back_populates="rubric", cascade="all, delete-orphan", order_by="RubricCriterion.position, RubricCriterion.id")
+    criteria = relationship(
+        "RubricCriterion",
+        back_populates="rubric",
+        cascade="all, delete-orphan",
+        order_by="RubricCriterion.position, RubricCriterion.id",
+    )
     assignments = relationship("Assignment", back_populates="rubric")
 
 
@@ -175,12 +178,18 @@ class Assignment(Base):
     id = Column(String, primary_key=True, default=generate_id)
     title = Column(String, nullable=False)
     instructions = Column(Text, nullable=False)
-    submissionType = Column(SQLEnum(SubmissionType, name="SubmissionType", create_type=False), default=SubmissionType.ANY, nullable=False)
+    submissionType = Column(
+        SQLEnum(SubmissionType, name="SubmissionType", create_type=False), default=SubmissionType.ANY, nullable=False
+    )
     dueDate = Column(UTCDateTime, nullable=False)
     maxScore = Column(Float, default=100.0, nullable=False)
     allowLateSubmission = Column(Boolean, default=False, nullable=False)
     allowScan = Column(Boolean, default=True, nullable=False)
-    status = Column(SQLEnum(AssignmentStatus, name="AssignmentStatus", create_type=False), default=AssignmentStatus.DRAFT, nullable=False)
+    status = Column(
+        SQLEnum(AssignmentStatus, name="AssignmentStatus", create_type=False),
+        default=AssignmentStatus.DRAFT,
+        nullable=False,
+    )
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     classId = Column(String, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False)
@@ -204,13 +213,16 @@ class Submission(Base):
     activeVersionId = Column(String, nullable=True)
     releasedGradeId = Column(String, nullable=True)
 
-    __table_args__ = (
-        UniqueConstraint("assignmentId", "mahasiswaId", name="submissions_assignmentId_mahasiswaId_key"),
-    )
+    __table_args__ = (UniqueConstraint("assignmentId", "mahasiswaId", name="submissions_assignmentId_mahasiswaId_key"),)
 
     assignment = relationship("Assignment", back_populates="submissions")
     user = relationship("User", back_populates="submissions")
-    versions = relationship("SubmissionVersion", back_populates="submission", cascade="all, delete-orphan", order_by="SubmissionVersion.versionNumber.desc()")
+    versions = relationship(
+        "SubmissionVersion",
+        back_populates="submission",
+        cascade="all, delete-orphan",
+        order_by="SubmissionVersion.versionNumber.desc()",
+    )
     evaluations = relationship(
         "EvaluationRun",
         back_populates="submission",
@@ -247,7 +259,12 @@ class SubmissionVersion(Base):
     )
 
     submission = relationship("Submission", back_populates="versions")
-    pages = relationship("SubmissionPage", back_populates="version", cascade="all, delete-orphan", order_by="SubmissionPage.pageNumber.asc()")
+    pages = relationship(
+        "SubmissionPage",
+        back_populates="version",
+        cascade="all, delete-orphan",
+        order_by="SubmissionPage.pageNumber.asc()",
+    )
     evaluations = relationship("EvaluationRun", back_populates="version", cascade="all, delete-orphan")
     grades = relationship("GradeRevision", back_populates="version")
 
@@ -277,9 +294,7 @@ class SubmissionPage(Base):
     studentEdited = Column(Boolean, nullable=True)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("submissionVersionId", "pageNumber", name="submission_pages_version_page_key"),
-    )
+    __table_args__ = (UniqueConstraint("submissionVersionId", "pageNumber", name="submission_pages_version_page_key"),)
 
     version = relationship("SubmissionVersion", back_populates="pages")
 
@@ -353,7 +368,12 @@ class Document(Base):
 
     assignment = relationship("Assignment", back_populates="documents")
     owner = relationship("User", back_populates="owned_documents")
-    versions = relationship("DocumentVersion", back_populates="document", cascade="all, delete-orphan", order_by="DocumentVersion.versionNumber.desc()")
+    versions = relationship(
+        "DocumentVersion",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        order_by="DocumentVersion.versionNumber.desc()",
+    )
 
 
 class DocumentVersion(Base):
@@ -367,7 +387,11 @@ class DocumentVersion(Base):
     checksum = Column(String, nullable=False)
     size = Column(Integer, nullable=False)
 
-    extractionStatus = Column(SQLEnum(DocumentStatus, name="DocumentStatus", create_type=False), default=DocumentStatus.UPLOADED, nullable=False)
+    extractionStatus = Column(
+        SQLEnum(DocumentStatus, name="DocumentStatus", create_type=False),
+        default=DocumentStatus.UPLOADED,
+        nullable=False,
+    )
     errorMessage = Column(String, nullable=True)
 
     originalName = Column(String, nullable=True)
@@ -388,8 +412,15 @@ class DocumentVersion(Base):
 
     document = relationship("Document", back_populates="versions")
     approved_by = relationship("User")
-    chunks = relationship("DocumentChunk", back_populates="document_version", cascade="all, delete-orphan", order_by="DocumentChunk.chunkIndex")
-    reference_sets = relationship("ReferenceSetDocument", back_populates="document_version", cascade="all, delete-orphan")
+    chunks = relationship(
+        "DocumentChunk",
+        back_populates="document_version",
+        cascade="all, delete-orphan",
+        order_by="DocumentChunk.chunkIndex",
+    )
+    reference_sets = relationship(
+        "ReferenceSetDocument", back_populates="document_version", cascade="all, delete-orphan"
+    )
 
 
 class DocumentChunk(Base):
@@ -431,7 +462,9 @@ class ChunkEmbedding(Base):
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("chunkId", "indexGeneration", "model", name="chunk_embeddings_chunkId_indexGeneration_model_key"),
+        UniqueConstraint(
+            "chunkId", "indexGeneration", "model", name="chunk_embeddings_chunkId_indexGeneration_model_key"
+        ),
         Index("chunk_embeddings_assignmentId_indexGeneration_model_idx", "assignmentId", "indexGeneration", "model"),
         Index("chunk_embeddings_documentVersionId_indexGeneration_idx", "documentVersionId", "indexGeneration"),
     )
@@ -453,7 +486,9 @@ class EmbeddingCache(Base):
     lastUsedAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("scopeKey", "checksum", "model", "dimension", name="embedding_cache_scopeKey_checksum_model_dimension_key"),
+        UniqueConstraint(
+            "scopeKey", "checksum", "model", "dimension", name="embedding_cache_scopeKey_checksum_model_dimension_key"
+        ),
     )
 
 

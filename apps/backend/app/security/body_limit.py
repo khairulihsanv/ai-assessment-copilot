@@ -66,9 +66,11 @@ class BodySizeLimitMiddleware:
         mb = self.max_bytes // (1024 * 1024)
         body: dict[str, Any] = {"detail": f"Ukuran permintaan melebihi batas {mb} MB."}
         payload = json.dumps(body).encode()
-        await send({
-            "type": "http.response.start",
-            "status": 413,
-            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())],
-        })
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())],
+            }
+        )
         await send({"type": "http.response.body", "body": payload})

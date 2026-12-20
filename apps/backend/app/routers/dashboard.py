@@ -121,9 +121,7 @@ def get_dashboard(
             }
 
         queue_data = [{**submission_item(s), "hasDraft": s.id in drafted_ids} for s in queue_subs]
-        recent_data = [
-            {**submission_item(s), "released": s.releasedGradeId is not None} for s in recent_subs
-        ]
+        recent_data = [{**submission_item(s), "released": s.releasedGradeId is not None} for s in recent_subs]
 
         classes_data = [
             {
@@ -152,11 +150,7 @@ def get_dashboard(
         }
 
     # Student view
-    enrollments = (
-        db.query(Enrollment)
-        .filter(Enrollment.mahasiswaId == current_user.id)
-        .all()
-    )
+    enrollments = db.query(Enrollment).filter(Enrollment.mahasiswaId == current_user.id).all()
 
     # Old deadlines must not crowd out the ones still ahead.
     tasks = (
@@ -180,14 +174,16 @@ def get_dashboard(
             .filter(Submission.assignmentId == t.id, Submission.mahasiswaId == current_user.id)
             .first()
         )
-        tasks_data.append({
-            "id": t.id,
-            "title": t.title,
-            "dueDate": t.dueDate.isoformat() if t.dueDate else None,
-            "classId": t.classId,
-            "class": {"name": t.class_.name},
-            "submissions": [{"id": student_sub.id}] if student_sub else [],
-        })
+        tasks_data.append(
+            {
+                "id": t.id,
+                "title": t.title,
+                "dueDate": t.dueDate.isoformat() if t.dueDate else None,
+                "classId": t.classId,
+                "class": {"name": t.class_.name},
+                "submissions": [{"id": student_sub.id}] if student_sub else [],
+            }
+        )
 
     # Grades
     grades = (
@@ -224,10 +220,7 @@ def get_dashboard(
     return {
         "role": "MAHASISWA",
         "studentData": {
-            "enrollments": [
-                {"id": e.id, "class": {"id": e.class_.id, "name": e.class_.name}}
-                for e in enrollments
-            ],
+            "enrollments": [{"id": e.id, "class": {"id": e.class_.id, "name": e.class_.name}} for e in enrollments],
             "tasks": tasks_data,
             "grades": grades_data,
         },

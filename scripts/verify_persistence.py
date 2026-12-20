@@ -1,6 +1,8 @@
-import time
 import subprocess
+import time
+
 import psycopg2
+
 
 def verify_persistence():
     print("=== TESTING POSTGRESQL DATA PERSISTENCE ACROSS CONTAINER RESTARTS ===")
@@ -27,10 +29,11 @@ def verify_persistence():
         time.sleep(1)
         res = subprocess.run(
             ["docker", "exec", "ai_assessment_db", "pg_isready", "-U", "postgres", "-d", "ai_assessment_copilot"],
-            capture_output=True, text=True
+            capture_output=True,
+            text=True,
         )
         if res.returncode == 0:
-            print(f"   Database is ready after {i+1} seconds!")
+            print(f"   Database is ready after {i + 1} seconds!")
             break
 
     # 3. Connect after restart and verify row counts
@@ -50,6 +53,7 @@ def verify_persistence():
 
     assert all_persistent, "Data persistence check failed!"
     print("\n=== SUCCESS: DATA PERSISTENCE VERIFIED 100%! ===")
+
 
 if __name__ == "__main__":
     verify_persistence()

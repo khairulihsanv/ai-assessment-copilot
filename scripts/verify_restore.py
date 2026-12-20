@@ -1,9 +1,10 @@
 import hashlib
-import os
 import subprocess
 import sys
 from pathlib import Path
+
 import psycopg2
+
 
 def verify_backup_restore():
     print("=" * 70)
@@ -14,7 +15,7 @@ def verify_backup_restore():
     repo_root = Path(__file__).resolve().parent.parent
     local_dump_path = repo_root / "backups" / "backup_ai_assessment_copilot.dump"
 
-    print(f"\n[1] Checking local dump file on host:")
+    print("\n[1] Checking local dump file on host:")
     if not local_dump_path.is_file():
         print(f"FATAL: Local dump file not found at: {local_dump_path}")
         sys.exit(1)
@@ -22,7 +23,7 @@ def verify_backup_restore():
     file_size = local_dump_path.stat().st_size
     print(f"    Location: {local_dump_path}")
     print(f"    Size:     {file_size:,} bytes")
-    print(f"    Status:   EXISTS and READABLE")
+    print("    Status:   EXISTS and READABLE")
 
     # 2. Copy local dump to container
     container_dump_path = "/tmp/restore_verify_input.dump"
@@ -41,7 +42,16 @@ def verify_backup_restore():
     print("\n[3] Preparing clean isolated database 'ai_assessment_restore_test'...")
     print("    Step 3a: Executing DROP DATABASE IF EXISTS ai_assessment_restore_test...")
     drop_res = subprocess.run(
-        ["docker", "exec", "ai_assessment_db", "psql", "-U", "postgres", "-c", "DROP DATABASE IF EXISTS ai_assessment_restore_test;"],
+        [
+            "docker",
+            "exec",
+            "ai_assessment_db",
+            "psql",
+            "-U",
+            "postgres",
+            "-c",
+            "DROP DATABASE IF EXISTS ai_assessment_restore_test;",
+        ],
         capture_output=True,
         text=True,
     )
@@ -52,7 +62,16 @@ def verify_backup_restore():
 
     print("    Step 3b: Executing CREATE DATABASE ai_assessment_restore_test...")
     create_res = subprocess.run(
-        ["docker", "exec", "ai_assessment_db", "psql", "-U", "postgres", "-c", "CREATE DATABASE ai_assessment_restore_test;"],
+        [
+            "docker",
+            "exec",
+            "ai_assessment_db",
+            "psql",
+            "-U",
+            "postgres",
+            "-c",
+            "CREATE DATABASE ai_assessment_restore_test;",
+        ],
         capture_output=True,
         text=True,
     )
@@ -65,9 +84,14 @@ def verify_backup_restore():
     print(f"\n[4] Executing pg_restore from {container_dump_path}...")
     restore_res = subprocess.run(
         [
-            "docker", "exec", "ai_assessment_db", "pg_restore",
-            "-U", "postgres",
-            "-d", "ai_assessment_restore_test",
+            "docker",
+            "exec",
+            "ai_assessment_db",
+            "pg_restore",
+            "-U",
+            "postgres",
+            "-d",
+            "ai_assessment_restore_test",
             "--no-owner",
             "--no-privileges",
             container_dump_path,
@@ -113,7 +137,7 @@ def verify_backup_restore():
     cur_rst.execute("SELECT '[1.0, 0.0, 0.0]'::vector <=> '[-1.0, 0.0, 0.0]'::vector;")
     dist_opp = float(cur_rst.fetchone()[0])
     assert abs(dist_opp - 2.0) < 1e-6, f"Assertion failed: opposite cosine distance must be 2.0, got {dist_opp}"
-    print(f"    pgvector cosine distance assertions passed (orthogonal=1.0, identical=0.0, opposite=2.0).")
+    print("    pgvector cosine distance assertions passed (orthogonal=1.0, identical=0.0, opposite=2.0).")
 
     # Strict check on column embedding type AND dimension vector(768)
     cur_rst.execute("""
@@ -156,13 +180,16 @@ def verify_backup_restore():
     """)
     rst_indexes = {(r[0], r[1]): r[2].strip() for r in cur_rst.fetchall()}
 
-    assert ("chunk_embeddings", "chunk_embeddings_embedding_hnsw_idx") in rst_indexes, \
+    assert ("chunk_embeddings", "chunk_embeddings_embedding_hnsw_idx") in rst_indexes, (
         "Missing HNSW vector index on restored DB!"
+    )
     hnsw_def = rst_indexes[("chunk_embeddings", "chunk_embeddings_embedding_hnsw_idx")]
     assert "USING hnsw (embedding vector_cosine_ops)" in hnsw_def, f"Invalid HNSW index definition: {hnsw_def}"
 
     # Assert complete dictionary equality of (table, name) -> full index definition
-    assert src_indexes == rst_indexes, f"Index definition mismatch! Differences: {set(src_indexes.items()) ^ set(rst_indexes.items())}"
+    assert src_indexes == rst_indexes, (
+        f"Index definition mismatch! Differences: {set(src_indexes.items()) ^ set(rst_indexes.items())}"
+    )
     print(f"    All {len(rst_indexes)} index definitions match 100% (including HNSW vector_cosine_ops).")
 
     # 8. Verify FULL Constraints (Identified by Schema, Table, and Name)
@@ -186,14 +213,15 @@ def verify_backup_restore():
     cur_rst.execute(constraint_query)
     rst_constraints = {(r[0], r[1], r[2]): (r[3], r[4].strip()) for r in cur_rst.fetchall()}
 
-    assert ("public", "chunk_embeddings", "chunk_embeddings_dimension_check") in rst_constraints, \
+    assert ("public", "chunk_embeddings", "chunk_embeddings_dimension_check") in rst_constraints, (
         "Missing chunk_embeddings_dimension_check on restored DB!"
-    assert ("public", "jobs", "jobs_attempts_check") in rst_constraints, \
-        "Missing jobs_attempts_check on restored DB!"
+    )
+    assert ("public", "jobs", "jobs_attempts_check") in rst_constraints, "Missing jobs_attempts_check on restored DB!"
 
     # Assert complete dictionary equality of (schema, table, name) -> (type, full definition)
-    assert src_constraints == rst_constraints, \
+    assert src_constraints == rst_constraints, (
         f"Constraint definition mismatch! Differences: {set(src_constraints.items()) ^ set(rst_constraints.items())}"
+    )
     print(f"    All {len(rst_constraints)} constraint definitions match 100% across (schema, table, name).")
 
     # 9. Deep Data Content Parity (Comparing row contents and SHA-256 digests)
@@ -210,8 +238,8 @@ def verify_backup_restore():
         cur_rst.execute(f'SELECT * FROM "{t}" ORDER BY 1;')
         rows_rst = cur_rst.fetchall()
 
-        hash_src = hashlib.sha256(str(rows_src).encode('utf-8')).hexdigest()
-        hash_rst = hashlib.sha256(str(rows_rst).encode('utf-8')).hexdigest()
+        hash_src = hashlib.sha256(str(rows_src).encode("utf-8")).hexdigest()
+        hash_rst = hashlib.sha256(str(rows_rst).encode("utf-8")).hexdigest()
 
         match = (cnt_src == cnt_rst) and (hash_src == hash_rst)
         if not match:
@@ -231,6 +259,7 @@ def verify_backup_restore():
     print("\n" + "=" * 70)
     print("SUCCESS: 100% PARITY CONFIRMED ACROSS TABLES, DATA, CONSTRAINTS, INDEXES, AND PGVECTOR!")
     print("=" * 70)
+
 
 if __name__ == "__main__":
     verify_backup_restore()

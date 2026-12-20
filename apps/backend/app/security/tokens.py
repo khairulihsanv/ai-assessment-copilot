@@ -24,14 +24,16 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
     if not user_id:
         raise ValueError("Cannot create access token without valid subject ID (sub)")
 
-    to_encode.update({
-        "sub": str(user_id),
-        "id": str(user_id),
-        "exp": expire,
-        "iat": now,
-        "iss": settings.JWT_ISSUER,
-        "aud": settings.JWT_AUDIENCE,
-    })
+    to_encode.update(
+        {
+            "sub": str(user_id),
+            "id": str(user_id),
+            "exp": expire,
+            "iat": now,
+            "iss": settings.JWT_ISSUER,
+            "aud": settings.JWT_AUDIENCE,
+        }
+    )
 
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 

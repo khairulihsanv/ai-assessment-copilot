@@ -98,7 +98,10 @@ async def transcribe(image_bytes: bytes) -> VisionTranscript:
             result = await adapter.vision(client, b64, TRANSCRIBE_PROMPT, cfg, _clean)
     except (httpx.HTTPError, VisionOCRError) as exc:
         await usage.record(
-            UseCase.OCR_VISION, cfg.provider, cfg.model, success=False,
+            UseCase.OCR_VISION,
+            cfg.provider,
+            cfg.model,
+            success=False,
             latency_ms=int((time.monotonic() - started) * 1000),
         )
         if isinstance(exc, VisionOCRError):

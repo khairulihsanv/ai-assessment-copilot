@@ -20,11 +20,7 @@ def approve_reference_set(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    ref_set = (
-        db.query(ReferenceSetVersion)
-        .filter(ReferenceSetVersion.id == ref_set_id)
-        .first()
-    )
+    ref_set = db.query(ReferenceSetVersion).filter(ReferenceSetVersion.id == ref_set_id).first()
     if not ref_set:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 

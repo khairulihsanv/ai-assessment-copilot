@@ -93,7 +93,9 @@ def test_shutdown_marks_running_drafts_failed_and_tells_the_lecturer_once(db_ses
 
     # The lecturer who started it hears about it once; someone else never does.
     assert job_recovery.take_interrupted(db_session, "sub-shutdown-1", "orang-lain") is None
-    assert job_recovery.take_interrupted(db_session, "sub-shutdown-1", "dosen-shutdown-1") == grading_jobs.SHUTDOWN_MESSAGE
+    assert (
+        job_recovery.take_interrupted(db_session, "sub-shutdown-1", "dosen-shutdown-1") == grading_jobs.SHUTDOWN_MESSAGE
+    )
     assert job_recovery.take_interrupted(db_session, "sub-shutdown-1", "dosen-shutdown-1") is None
     grading_jobs.forget("sub-shutdown-1")
 
@@ -130,7 +132,12 @@ def test_request_log_has_route_status_and_id_but_never_the_body(client, caplog):
     records = [r for r in caplog.records if r.name == "dexa.request"]
     assert records
     entry = records[-1]
-    assert (entry.method, entry.route, entry.status, entry.request_id) == ("POST", "/auth/login", res.status_code, request_id)
+    assert (entry.method, entry.route, entry.status, entry.request_id) == (
+        "POST",
+        "/auth/login",
+        res.status_code,
+        request_id,
+    )
     assert secret_answer not in caplog.text
     assert "tidak.ada@dexa.ac.id" not in caplog.text
 

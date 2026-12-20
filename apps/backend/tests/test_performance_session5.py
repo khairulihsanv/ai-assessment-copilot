@@ -56,8 +56,12 @@ def _class_with(db, tasks: int, students: int):
     task_list = []
     for t in range(tasks):
         task = Assignment(
-            title=f"T{t}", instructions="i", dueDate=start + timedelta(days=7), status=AssignmentStatus.PUBLISHED,
-            classId=cls.id, rubricId=rubric.id,
+            title=f"T{t}",
+            instructions="i",
+            dueDate=start + timedelta(days=7),
+            status=AssignmentStatus.PUBLISHED,
+            classId=cls.id,
+            rubricId=rubric.id,
         )
         db.add(task)
         db.flush()
@@ -66,14 +70,25 @@ def _class_with(db, tasks: int, students: int):
             sub = Submission(assignmentId=task.id, mahasiswaId=p.id, createdAt=start + timedelta(minutes=t * 100 + n))
             db.add(sub)
             db.flush()
-            ver = SubmissionVersion(submissionId=sub.id, versionNumber=1, type=SubmissionType.TEXT, content="jawaban panjang " * 50)
+            ver = SubmissionVersion(
+                submissionId=sub.id, versionNumber=1, type=SubmissionType.TEXT, content="jawaban panjang " * 50
+            )
             db.add(ver)
             db.flush()
             sub.activeVersionId = ver.id
-            run = EvaluationRun(submissionId=sub.id, versionId=ver.id, rawModelOutput={}, perCriterionScore=[], suggestedFeedback="f")
+            run = EvaluationRun(
+                submissionId=sub.id, versionId=ver.id, rawModelOutput={}, perCriterionScore=[], suggestedFeedback="f"
+            )
             db.add(run)
             db.flush()
-            grade = GradeRevision(submissionId=sub.id, versionId=ver.id, status="RELEASED", finalScore=80, finalFeedback="ok", gradedById=dosen.id)
+            grade = GradeRevision(
+                submissionId=sub.id,
+                versionId=ver.id,
+                status="RELEASED",
+                finalScore=80,
+                finalFeedback="ok",
+                gradedById=dosen.id,
+            )
             db.add(grade)
             db.flush()
             sub.releasedGradeId = grade.id

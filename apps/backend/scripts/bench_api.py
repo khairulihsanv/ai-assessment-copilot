@@ -100,7 +100,9 @@ def main() -> None:
             "bytes": sizes,
         }
         rows.append(row)
-        print(f"{row['who']:5} {row['path']:55} p50 {row['p50_ms']:7.1f} ms  p95 {row['p95_ms']:7.1f} ms  {row['queries']:4} q  {row['bytes']:8} B")
+        print(
+            f"{row['who']:5} {row['path']:55} p50 {row['p50_ms']:7.1f} ms  p95 {row['p95_ms']:7.1f} ms  {row['queries']:4} q  {row['bytes']:8} B"
+        )
 
     if args.dump:
         Path(args.dump).write_text(json.dumps(bodies, indent=1, sort_keys=True))

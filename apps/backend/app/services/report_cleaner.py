@@ -29,8 +29,12 @@ _FRONT_MATTER = (
     r"|lembar\s+persetujuan|halaman\s+persetujuan|pernyataan\s+keaslian|surat\s+pernyataan|halaman\s+judul"
     r"|motto|persembahan|preface|acknowledg(?:e)?ments?"
 )
-_CONTENTS = r"daftar\s+isi|daftar\s+gambar|daftar\s+tabel|daftar\s+lampiran|daftar\s+singkatan|table\s+of\s+contents|contents"
-_BIBLIOGRAPHY = r"daftar\s+pustaka|daftar\s+referensi|daftar\s+rujukan|referensi|references|bibliography|bibliografi|pustaka"
+_CONTENTS = (
+    r"daftar\s+isi|daftar\s+gambar|daftar\s+tabel|daftar\s+lampiran|daftar\s+singkatan|table\s+of\s+contents|contents"
+)
+_BIBLIOGRAPHY = (
+    r"daftar\s+pustaka|daftar\s+referensi|daftar\s+rujukan|referensi|references|bibliography|bibliografi|pustaka"
+)
 # Headings that start real content: front matter ends where one of these begins.
 _CONTENT_START = (
     r"abstra[kc]t?|intisari|ringkasan|bab\s+[ivx\d]+\b.*|pendahuluan|latar\s+belakang|introduction"
@@ -44,13 +48,18 @@ _BIB_RE = re.compile(_HEADING_PREFIX + rf"(?:{_BIBLIOGRAPHY})[ \t]*:?[ \t]*$", r
 _CONTENT_START_RE = re.compile(rf"^[ \t]*(?:{_CONTENT_START})[ \t]*:?[ \t]*$", re.I | re.M)
 _APPENDIX_RE = re.compile(_HEADING_PREFIX + r"(?:lampiran|appendix|appendices)\b[^\n]{0,60}$", re.I | re.M)
 # "2.1 Dasar Teori ........ 5", "BAB I PENDAHULUAN 1", "Gambar 3.2 Rangkaian … iv"
-_TOC_ENTRY_RE = re.compile(r"(?:\.{3,}|…{1,}|\s{2,})\s*(?:\d{1,3}|[ivxlc]{1,6})\s*$|\s(?:\d{1,3}|[ivxlc]{1,6})\s*$", re.I)
+_TOC_ENTRY_RE = re.compile(
+    r"(?:\.{3,}|…{1,}|\s{2,})\s*(?:\d{1,3}|[ivxlc]{1,6})\s*$|\s(?:\d{1,3}|[ivxlc]{1,6})\s*$", re.I
+)
 _COVER_HINT_RE = re.compile(
     r"\b(?:disusun\s+oleh|diajukan\s+(?:oleh|untuk)|nim\b|npm\b|program\s+studi|fakultas|universitas|institut|politeknik"
     r"|sekolah\s+tinggi|laporan\s+(?:praktikum|akhir|tugas)|tugas\s+besar|dosen\s+pengampu|asisten)",
     re.I,
 )
-_PAGE_NUMBER_RE = re.compile(r"^[ \t]*(?:-\s*)?(?:hal(?:aman)?\.?\s*)?(?:\d{1,3}|[ivxlc]{1,6})(?:\s*-)?(?:\s*(?:dari|/|of)\s*\d{1,3})?[ \t]*$", re.I)
+_PAGE_NUMBER_RE = re.compile(
+    r"^[ \t]*(?:-\s*)?(?:hal(?:aman)?\.?\s*)?(?:\d{1,3}|[ivxlc]{1,6})(?:\s*-)?(?:\s*(?:dari|/|of)\s*\d{1,3})?[ \t]*$",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -82,7 +91,7 @@ def _toc_span(text: str, heading: re.Match[str]) -> int:
     """End of a table of contents: the first two consecutive lines that are not TOC entries."""
     end = heading.end()
     misses = 0
-    for _start, stop, line in _lines(text[heading.end():]):
+    for _start, stop, line in _lines(text[heading.end() :]):
         stripped = line.strip()
         if not stripped:
             continue
@@ -160,10 +169,7 @@ def repeated_lines(text: str, min_repeats: int = 3) -> frozenset[str]:
 
 def strip_noise_lines(passage_text: str, noise: frozenset[str]) -> str:
     """Drop running headers/footers and bare page numbers from text sent to the model."""
-    kept = [
-        line for line in passage_text.split("\n")
-        if line.strip() not in noise and not _PAGE_NUMBER_RE.match(line)
-    ]
+    kept = [line for line in passage_text.split("\n") if line.strip() not in noise and not _PAGE_NUMBER_RE.match(line)]
     return "\n".join(kept).strip() or passage_text
 
 

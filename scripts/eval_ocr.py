@@ -112,7 +112,9 @@ async def run_config(name: str, preprocess: str, data: list[tuple[Path, str]]) -
         cer = ocr_metrics.cer(text, reference)
         cers.append(cer)
         wers.append(ocr_metrics.wer(text, reference))
-        truth = [s["label"] for s in question_segmenter.segment_pages([{"pageNumber": 1, "text": reference}])["segments"]]
+        truth = [
+            s["label"] for s in question_segmenter.segment_pages([{"pageNumber": 1, "text": reference}])["segments"]
+        ]
         got = [s["label"] for s in question_segmenter.segment_pages([{"pageNumber": 1, "text": text}])["segments"]]
         if truth:  # only pages that really have question numbers say anything about segmentation
             seg_scores.append(ocr_metrics.segmentation_accuracy(got, truth))
@@ -124,9 +126,12 @@ async def run_config(name: str, preprocess: str, data: list[tuple[Path, str]]) -
         "status": "OK",
         "pages": len(data),
         "failedPages": failures,
-        "cerMean": _mean(cers), "cerMedian": _median(cers),
-        "werMean": _mean(wers), "werMedian": _median(wers),
-        "segmentationAccuracy": _mean(seg_scores), "pagesWithQuestionNumbers": len(seg_scores),
+        "cerMean": _mean(cers),
+        "cerMedian": _median(cers),
+        "werMean": _mean(wers),
+        "werMedian": _median(wers),
+        "segmentationAccuracy": _mean(seg_scores),
+        "pagesWithQuestionNumbers": len(seg_scores),
         "secondsPerPage": _mean(seconds),
         "tokensPerPage": _mean([float(t) for t in tokens]),
     }
@@ -143,7 +148,9 @@ async def main_async(args: argparse.Namespace) -> int:
     if not data:
         print("STATUS: BLOCKED")
         print(f"Tidak ada pasangan gambar + transkrip di {folder}. Format dataset: data-uji/ocr/README.md")
-        print("Tidak ada angka akurasi yang dibuat. Gambar sintetis tidak dipakai untuk mengklaim akurasi tulisan tangan.")
+        print(
+            "Tidak ada angka akurasi yang dibuat. Gambar sintetis tidak dipakai untuk mengklaim akurasi tulisan tangan."
+        )
         return EXIT_BLOCKED
 
     from app.services.ai import config as ai_config

@@ -42,9 +42,7 @@ def get_document_version(
     cls = version.document.assignment.class_
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
 
@@ -55,7 +53,9 @@ def get_document_version(
         "id": version.id,
         "versionNumber": version.versionNumber,
         "mimeType": version.mimeType,
-        "extractionStatus": version.extractionStatus.value if hasattr(version.extractionStatus, "value") else str(version.extractionStatus),
+        "extractionStatus": version.extractionStatus.value
+        if hasattr(version.extractionStatus, "value")
+        else str(version.extractionStatus),
         "errorMessage": version.errorMessage,
         "chunks": [
             {
@@ -83,9 +83,7 @@ def download_document_version(
     cls = version.document.assignment.class_
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
 
@@ -213,20 +211,23 @@ async def approve_document_version(
                 :state, now(), CAST(:vec AS vector)
             )
         """)
-        db.execute(insert_sql, {
-            "id": chk_id,
-            "chunkId": chunk.id,
-            "classId": cls.id,
-            "assignmentId": version.document.assignmentId,
-            "documentVersionId": version.id,
-            "sourceType": version.document.sourceType.value,
-            "checksum": chk_sum,
-            "indexGeneration": "v1",
-            "model": emb_res.model,
-            "dimension": emb_res.dimension,
-            "state": "READY",
-            "vec": vec_str,
-        })
+        db.execute(
+            insert_sql,
+            {
+                "id": chk_id,
+                "chunkId": chunk.id,
+                "classId": cls.id,
+                "assignmentId": version.document.assignmentId,
+                "documentVersionId": version.id,
+                "sourceType": version.document.sourceType.value,
+                "checksum": chk_sum,
+                "indexGeneration": "v1",
+                "model": emb_res.model,
+                "dimension": emb_res.dimension,
+                "state": "READY",
+                "vec": vec_str,
+            },
+        )
 
     # 5. Mark version APPROVED and clear any previous errorMessage
     version.extractionStatus = DocumentStatus.APPROVED
@@ -243,4 +244,3 @@ async def approve_document_version(
         "chunksIndexed": len(chunks),
         "indexingPending": False,
     }
-

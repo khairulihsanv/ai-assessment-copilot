@@ -47,9 +47,7 @@ def _cfg() -> AIConfig:
     return _call_config.get() or resolve(UseCase.GRADING)
 
 
-async def _chat_ollama(
-    client: httpx.AsyncClient, system: str, user: str, schema: dict[str, Any] | None
-) -> LLMResult:
+async def _chat_ollama(client: httpx.AsyncClient, system: str, user: str, schema: dict[str, Any] | None) -> LLMResult:
     return await ollama_provider.chat(client, system, user, schema, _cfg(), llm_progress.get())
 
 
@@ -83,9 +81,7 @@ async def _attempt(
     return await _chat_ollama(client, system, user, schema)
 
 
-async def _run_with_retries(
-    cfg: AIConfig, system: str, user: str, schema: dict[str, Any] | None
-) -> LLMResult:
+async def _run_with_retries(cfg: AIConfig, system: str, user: str, schema: dict[str, Any] | None) -> LLMResult:
     """Retries retriable failures up to ``cfg.max_retries`` extra times with a growing, capped pause.
 
     A per-minute rate limit (429 with Retry-After) is waited out separately, up to
@@ -140,7 +136,10 @@ async def chat_json(system: str, user: str, schema: dict[str, Any] | None = None
                 raise
             logger.warning("Model %s failed (%s), trying fallback model %s", cfg.model, exc, cfg.fallback_model)
             await usage.record(
-                UseCase.GRADING, cfg.provider, cfg.model, success=False,
+                UseCase.GRADING,
+                cfg.provider,
+                cfg.model,
+                success=False,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )
             started = time.monotonic()
@@ -148,7 +147,10 @@ async def chat_json(system: str, user: str, schema: dict[str, Any] | None = None
             result = await _run_with_retries(cfg, system, user, schema)
     except LLMUnavailableError:
         await usage.record(
-            UseCase.GRADING, cfg.provider, cfg.model, success=False,
+            UseCase.GRADING,
+            cfg.provider,
+            cfg.model,
+            success=False,
             latency_ms=int((time.monotonic() - started) * 1000),
         )
         raise
@@ -214,8 +216,7 @@ async def check_health() -> dict[str, Any]:
             status["message"] = f"Model belum tersedia. Jalankan: ollama pull {cfg.model}"
         elif not status["embedModelReady"]:
             status["message"] = (
-                f"Model embedding belum tersedia (ollama pull {embed.model}); "
-                "pencarian bukti memakai mode leksikal."
+                f"Model embedding belum tersedia (ollama pull {embed.model}); pencarian bukti memakai mode leksikal."
             )
         else:
             status["message"] = "Siap"

@@ -38,7 +38,13 @@ ANSWER = (
 )
 
 CRITERIA = [
-    {"id": "crit-konsep", "label": "Pemahaman konsep", "description": "Tujuan normalisasi", "maxScore": 10.0, "weight": 30.0},
+    {
+        "id": "crit-konsep",
+        "label": "Pemahaman konsep",
+        "description": "Tujuan normalisasi",
+        "maxScore": 10.0,
+        "weight": 30.0,
+    },
     {"id": "crit-2nf", "label": "Bentuk normal", "description": "Penerapan 2NF", "maxScore": 10.0, "weight": 70.0},
 ]
 
@@ -269,8 +275,15 @@ async def test_llm_offline_fails_cleanly(monkeypatch):
 @pytest.fixture
 def graded_env(db_session):
     uid = uuid.uuid4().hex[:8]
-    dosen = User(email=f"dosen_pipe_{uid}@example.com", name="Dosen Pipe", role=Role.DOSEN, passwordHash=hash_password("x" * 12))
-    mhs = User(email=f"mhs_pipe_{uid}@example.com", name="Bagas Pratama", role=Role.MAHASISWA, passwordHash=hash_password("x" * 12))
+    dosen = User(
+        email=f"dosen_pipe_{uid}@example.com", name="Dosen Pipe", role=Role.DOSEN, passwordHash=hash_password("x" * 12)
+    )
+    mhs = User(
+        email=f"mhs_pipe_{uid}@example.com",
+        name="Bagas Pratama",
+        role=Role.MAHASISWA,
+        passwordHash=hash_password("x" * 12),
+    )
     db_session.add_all([dosen, mhs])
     db_session.commit()
     cls = Class(name="Kelas Pipe", dosenId=dosen.id, enrollmentKey=f"PP{uid[:6].upper()}")
@@ -307,7 +320,15 @@ def graded_env(db_session):
     db_session.commit()
     token = create_access_token({"sub": dosen.id, "email": dosen.email, "role": dosen.role.value})
     mhs_token = create_access_token({"sub": mhs.id, "email": mhs.email, "role": mhs.role.value})
-    return {"sub": sub, "ver": ver, "crits": crits, "token": token, "mhs_token": mhs_token, "cls": cls, "assignment": assignment}
+    return {
+        "sub": sub,
+        "ver": ver,
+        "crits": crits,
+        "token": token,
+        "mhs_token": mhs_token,
+        "cls": cls,
+        "assignment": assignment,
+    }
 
 
 def _offline(monkeypatch):
@@ -365,10 +386,13 @@ def test_finalize_with_per_criterion_recomputes_weighted_total(client, graded_en
     too_high = client.post(
         f"/submissions/{env['sub'].id}/finalize",
         headers=headers,
-        json={**base, "perCriterion": [
-            {"criterionId": c1.id, "aiScore": 8.5, "finalScore": 11, "decision": "edited"},
-            {"criterionId": c2.id, "aiScore": 8.5, "finalScore": 5, "decision": "edited"},
-        ]},
+        json={
+            **base,
+            "perCriterion": [
+                {"criterionId": c1.id, "aiScore": 8.5, "finalScore": 11, "decision": "edited"},
+                {"criterionId": c2.id, "aiScore": 8.5, "finalScore": 5, "decision": "edited"},
+            ],
+        },
     )
     assert too_high.status_code == 400
 
@@ -382,10 +406,25 @@ def test_finalize_with_per_criterion_recomputes_weighted_total(client, graded_en
     ok = client.post(
         f"/submissions/{env['sub'].id}/finalize",
         headers=headers,
-        json={**base, "perCriterion": [
-            {"criterionId": c1.id, "aiScore": 8.5, "finalScore": 8.5, "decision": "accepted", "finalFeedback": "Tepat."},
-            {"criterionId": c2.id, "aiScore": 8.5, "finalScore": 5, "decision": "edited", "finalFeedback": "Contoh kurang."},
-        ]},
+        json={
+            **base,
+            "perCriterion": [
+                {
+                    "criterionId": c1.id,
+                    "aiScore": 8.5,
+                    "finalScore": 8.5,
+                    "decision": "accepted",
+                    "finalFeedback": "Tepat.",
+                },
+                {
+                    "criterionId": c2.id,
+                    "aiScore": 8.5,
+                    "finalScore": 5,
+                    "decision": "edited",
+                    "finalFeedback": "Contoh kurang.",
+                },
+            ],
+        },
     )
     assert ok.status_code == 200, ok.text
     grade = ok.json()["grade"]
@@ -588,7 +627,9 @@ def test_rubric_criteria_keep_the_order_they_were_written_in(client, graded_env)
     labels = ["Zeta", "Alfa", "Mu", "Beta", "Omega", "Gamma"]
     criteria = [{"label": label, "maxScore": 10, "weight": 100 / len(labels)} for label in labels]
 
-    created = client.post(f"/classes/{class_id}/rubrics", json={"title": "Urutan", "criteria": criteria}, headers=headers)
+    created = client.post(
+        f"/classes/{class_id}/rubrics", json={"title": "Urutan", "criteria": criteria}, headers=headers
+    )
     assert created.status_code in (200, 201), created.text
     rubric_id = created.json()["id"]
 
@@ -681,7 +722,9 @@ async def test_long_answer_is_cut_to_the_prompt_budget(monkeypatch):
     monkeypatch.setattr(settings, "LLM_MAX_READ_PASSES", 1)  # one pass only: what does not fit is flagged
     captured: dict = {}
     monkeypatch.setattr(llm_client, "chat_json", _fake_llm(captured))
-    filler = "\n\n".join(f"Paragraf {i} membahas sejarah basis data relasional dan tokoh-tokohnya. " * 4 for i in range(40))
+    filler = "\n\n".join(
+        f"Paragraf {i} membahas sejarah basis data relasional dan tokoh-tokohnya. " * 4 for i in range(40)
+    )
     answer = ANSWER + "\n\n" + filler
 
     result = await evaluate_submission("Esai", "x", 100.0, CRITERIA, answer)
@@ -877,7 +920,9 @@ async def test_text_past_the_old_24000_char_cut_still_reaches_retrieval(monkeypa
     monkeypatch.setattr(settings, "LLM_MAX_READ_PASSES", 1)
     captured: dict = {}
     monkeypatch.setattr(llm_client, "chat_json", _fake_llm(captured))
-    filler = "\n\n".join(f"Paragraf {i} tentang sejarah komputer pribadi dan perangkat kerasnya." * 3 for i in range(200))
+    filler = "\n\n".join(
+        f"Paragraf {i} tentang sejarah komputer pribadi dan perangkat kerasnya." * 3 for i in range(200)
+    )
     tail = "\n\nKesimpulan: bentuk normal kedua menghapus ketergantungan parsial pada kunci komposit."
     answer = filler + tail
     assert len(answer) > 24000

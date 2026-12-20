@@ -24,7 +24,9 @@ ai_router = APIRouter(prefix="/ai", tags=["ai"])
 staff_only = require_roles([Role.DOSEN, Role.ADMIN])
 
 
-@ai_router.post("/extract-text", dependencies=[Depends(rate_limit("extract-text", max_requests=30, window_seconds=600))])
+@ai_router.post(
+    "/extract-text", dependencies=[Depends(rate_limit("extract-text", max_requests=30, window_seconds=600))]
+)
 async def extract_text_endpoint(
     file: UploadFile = File(...),
     current_user: User = Depends(staff_only),

@@ -34,6 +34,7 @@ def _jpeg(img: Image.Image) -> bytes:
 
 # ---------- quality gate ----------
 
+
 def test_sharp_synthetic_page_passes():
     assert ocr_preprocess.assess_quality(_text_image()).ok
 
@@ -80,7 +81,15 @@ def test_gate_can_be_switched_off(monkeypatch):
     monkeypatch.setattr(settings, "OCR_QUALITY_CHECK", False)
 
     async def fake(image_bytes, filename):
-        return {"status": "SUCCESS", "text": "ok", "confidence": 0.9, "width": 1, "height": 1, "engine": "rapidocr", "tokens": 0}
+        return {
+            "status": "SUCCESS",
+            "text": "ok",
+            "confidence": 0.9,
+            "width": 1,
+            "height": 1,
+            "engine": "rapidocr",
+            "tokens": 0,
+        }
 
     monkeypatch.setattr(scan_pipeline, "_read_prepared", fake)
     res = asyncio.run(scan_pipeline.read_image(_jpeg(Image.new("RGB", (120, 90), "white")), "x.jpg"))
@@ -89,10 +98,16 @@ def test_gate_can_be_switched_off(monkeypatch):
 
 # ---------- preprocessing switches ----------
 
-@pytest.mark.parametrize("raw,expected", [
-    ("", ()), ("clahe", ("clahe",)), ("perspective, orient;deskew", ("orient", "deskew", "perspective")),
-    ("bogus", ()),
-])
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("", ()),
+        ("clahe", ("clahe",)),
+        ("perspective, orient;deskew", ("orient", "deskew", "perspective")),
+        ("bogus", ()),
+    ],
+)
 def test_enabled_steps_parses_env(monkeypatch, raw, expected):
     monkeypatch.setattr(settings, "OCR_PREPROCESS", raw)
     assert ocr_preprocess.enabled_steps() == expected
@@ -125,8 +140,10 @@ def test_rotate_bytes_swaps_sides():
 def test_best_orientation_needs_a_clear_margin():
     data = _jpeg(_text_image((600, 900)))
     scores = iter([0.5, 0.52, 0.5])  # 180, 90, 270: none beats 0.45 + margin 0.1
+
     async def score(_b):
         return next(scores)
+
     out, deg = asyncio.run(ocr_preprocess.best_orientation(data, 0.45, score))
     assert deg == 0 and out == data
 
@@ -134,13 +151,16 @@ def test_best_orientation_needs_a_clear_margin():
 def test_best_orientation_adopts_clearly_better_rotation():
     data = _jpeg(_text_image((600, 900)))
     scores = iter([0.2, 0.9, 0.3])
+
     async def score(_b):
         return next(scores)
+
     _out, deg = asyncio.run(ocr_preprocess.best_orientation(data, 0.1, score))
     assert deg == 90
 
 
 # ---------- question split ----------
+
 
 def _seg(*texts):
     return question_segmenter.segment_pages([{"pageNumber": i + 1, "text": t} for i, t in enumerate(texts)])
@@ -202,13 +222,20 @@ def test_pages_for_refs_covers_sub_questions_and_reports_missing():
 
 # ---------- review flags and signed meta ----------
 
+
 def test_meta_roundtrip_and_tamper():
-    meta = ocr_review.page_meta_from_result({"engine": "rapidocr", "confidence": 0.5, "tokens": 0, "status": "SUCCESS", "text": "abc"})
+    meta = ocr_review.page_meta_from_result(
+        {"engine": "rapidocr", "confidence": 0.5, "tokens": 0, "status": "SUCCESS", "text": "abc"}
+    )
     token = ocr_review.sign_meta("u1", "a1", "1", meta)
     assert ocr_review.verify_meta("u1", "a1", "1", token)["confidence"] == 0.5
     assert ocr_review.verify_meta("u2", "a1", "1", token) is None
     assert ocr_review.verify_meta("u1", "a1", "2", token) is None
-    forged = ocr_review.sign_meta("u1", "a1", "1", {**meta, "confidence": 0.99}).rsplit(".", 1)[0] + "." + token.rsplit(".", 1)[1]
+    forged = (
+        ocr_review.sign_meta("u1", "a1", "1", {**meta, "confidence": 0.99}).rsplit(".", 1)[0]
+        + "."
+        + token.rsplit(".", 1)[1]
+    )
     assert ocr_review.verify_meta("u1", "a1", "1", forged) is None
     assert ocr_review.verify_meta("u1", "a1", "1", None) is None
 
@@ -228,7 +255,9 @@ def test_edit_ratio_and_record():
 def test_page_flags(monkeypatch):
     monkeypatch.setattr(settings, "OCR_VISION_MIN_CONFIDENCE", 0.85)
     base = {"ocrStatus": "SUCCESS", "confirmedText": "teks cukup panjang"}
-    assert ocr_review.page_flags({**base, "engine": "rapidocr", "ocrConfidence": 0.5}) == [ocr_review.FLAG_LOW_CONFIDENCE]
+    assert ocr_review.page_flags({**base, "engine": "rapidocr", "ocrConfidence": 0.5}) == [
+        ocr_review.FLAG_LOW_CONFIDENCE
+    ]
     assert ocr_review.page_flags({**base, "engine": "vision:x", "ocrConfidence": 0.0}) == []  # unknown, not low
     assert ocr_review.FLAG_UNREADABLE in ocr_review.page_flags({**base, "confirmedText": "a [tidak terbaca] b"})
     assert ocr_review.FLAG_HEAVILY_EDITED in ocr_review.page_flags({**base, "editRatio": 0.4})
@@ -237,21 +266,37 @@ def test_page_flags(monkeypatch):
 
 
 def _draft():
-    return {"perCriterion": [
-        {"criterionId": "c1", "score": 8, "reasoning": "bagus"},
-        {"criterionId": "c2", "score": 7, "reasoning": "cukup"},
-    ]}
+    return {
+        "perCriterion": [
+            {"criterionId": "c1", "score": 8, "reasoning": "bagus"},
+            {"criterionId": "c2", "score": 7, "reasoning": "cukup"},
+        ]
+    }
 
 
 _PAGES = [
-    {"pageNumber": 1, "ocrStatus": "SUCCESS", "engine": "rapidocr", "ocrConfidence": 0.95, "confirmedText": "1. jawaban satu jelas"},
-    {"pageNumber": 2, "ocrStatus": "SUCCESS", "engine": "rapidocr", "ocrConfidence": 0.4, "confirmedText": "2. jawaban dua kabur"},
+    {
+        "pageNumber": 1,
+        "ocrStatus": "SUCCESS",
+        "engine": "rapidocr",
+        "ocrConfidence": 0.95,
+        "confirmedText": "1. jawaban satu jelas",
+    },
+    {
+        "pageNumber": 2,
+        "ocrStatus": "SUCCESS",
+        "engine": "rapidocr",
+        "ocrConfidence": 0.4,
+        "confirmedText": "2. jawaban dua kabur",
+    },
 ]
 
 
 def test_draft_marks_only_mapped_criterion():
     d = _draft()
-    summary = ocr_review.apply_to_draft(d, [{"id": "c1", "questionRefs": "1"}, {"id": "c2", "questionRefs": "2"}], _PAGES)
+    summary = ocr_review.apply_to_draft(
+        d, [{"id": "c1", "questionRefs": "1"}, {"id": "c2", "questionRefs": "2"}], _PAGES
+    )
     assert d["perCriterion"][0].get("needsReview") is None
     assert d["perCriterion"][1]["needsReview"] is True and "halaman 2" in d["perCriterion"][1]["reasoning"]
     assert d["perCriterion"][1]["score"] == 7  # score untouched, no invented replacement
@@ -273,6 +318,7 @@ def test_draft_untouched_when_all_pages_readable():
 
 
 # ---------- metrics ----------
+
 
 def test_cer_wer_known_values():
     assert ocr_metrics.cer("abcd", "abcd") == 0

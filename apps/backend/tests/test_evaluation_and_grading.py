@@ -353,9 +353,10 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
     assert eval1_res.status_code == 200
     crit_scores_1 = eval1_res.json()["aiEvaluation"]["perCriterionScore"]
     assert len(crit_scores_1) == 2
-    detail1 = client.get(f"/classes/{class_id}/assignments/{assign1_id}", headers={"Authorization": f"Bearer {dosen_token}"})
+    detail1 = client.get(
+        f"/classes/{class_id}/assignments/{assign1_id}", headers={"Authorization": f"Bearer {dosen_token}"}
+    )
     assert detail1.json()["rubric"]["id"] == rubric1_id
     crit_labels = [c["label"] for c in detail1.json()["rubric"]["criteria"]]
     assert "Mekanisme Leader Election" in crit_labels
     assert "Log Replication & Safety" in crit_labels
-

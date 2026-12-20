@@ -110,19 +110,13 @@ def list_submissions(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
     is_dosen = assignment.class_.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_privileged = is_dosen or is_assistant
@@ -136,36 +130,33 @@ def list_submissions(
     if not is_privileged:
         query = query.filter(Submission.mahasiswaId == current_user.id)
 
-    query = (
-        query.order_by(Submission.createdAt.desc(), Submission.id)
-        .options(
-            joinedload(Submission.user),
-            selectinload(Submission.grades),
-            selectinload(Submission.versions).load_only(
-                SubmissionVersion.id,
-                SubmissionVersion.versionNumber,
-                SubmissionVersion.type,
-                SubmissionVersion.fileUrl,
-                SubmissionVersion.fileName,
-                SubmissionVersion.submittedAt,
-            ),
-            # Only what the list shows: the raw model output and retrieval data stay in the database.
-            *(
-                [
-                    selectinload(Submission.evaluations).load_only(
-                        EvaluationRun.id,
-                        EvaluationRun.versionId,
-                        EvaluationRun.perCriterionScore,
-                        EvaluationRun.suggestedTotalScore,
-                        EvaluationRun.suggestedFeedback,
-                        EvaluationRun.status,
-                        EvaluationRun.createdAt,
-                    )
-                ]
-                if is_privileged
-                else []
-            ),
-        )
+    query = query.order_by(Submission.createdAt.desc(), Submission.id).options(
+        joinedload(Submission.user),
+        selectinload(Submission.grades),
+        selectinload(Submission.versions).load_only(
+            SubmissionVersion.id,
+            SubmissionVersion.versionNumber,
+            SubmissionVersion.type,
+            SubmissionVersion.fileUrl,
+            SubmissionVersion.fileName,
+            SubmissionVersion.submittedAt,
+        ),
+        # Only what the list shows: the raw model output and retrieval data stay in the database.
+        *(
+            [
+                selectinload(Submission.evaluations).load_only(
+                    EvaluationRun.id,
+                    EvaluationRun.versionId,
+                    EvaluationRun.perCriterionScore,
+                    EvaluationRun.suggestedTotalScore,
+                    EvaluationRun.suggestedFeedback,
+                    EvaluationRun.status,
+                    EvaluationRun.createdAt,
+                )
+            ]
+            if is_privileged
+            else []
+        ),
     )
     submissions = apply_page(query, page, response).all()
 
@@ -174,29 +165,33 @@ def list_submissions(
         grades_data = []
         for g in s.grades:
             if is_privileged or (g.status == "RELEASED" and g.id == s.releasedGradeId):
-                grades_data.append({
-                    "id": g.id,
-                    "status": g.status,
-                    "finalScore": g.finalScore,
-                    "finalFeedback": g.finalFeedback,
-                    "isAIAssisted": g.isAIAssisted,
-                    "createdAt": g.createdAt.isoformat() if g.createdAt else None,
-                })
+                grades_data.append(
+                    {
+                        "id": g.id,
+                        "status": g.status,
+                        "finalScore": g.finalScore,
+                        "finalFeedback": g.finalFeedback,
+                        "isAIAssisted": g.isAIAssisted,
+                        "createdAt": g.createdAt.isoformat() if g.createdAt else None,
+                    }
+                )
 
         released_grade = next((g for g in grades_data if g["id"] == s.releasedGradeId), None)
 
         evals_data = []
         if is_privileged:
             for ev in s.evaluations:
-                evals_data.append({
-                    "id": ev.id,
-                    "versionId": ev.versionId,
-                    "perCriterionScore": ev.perCriterionScore,
-                    "suggestedTotalScore": ev.suggestedTotalScore,
-                    "suggestedFeedback": ev.suggestedFeedback,
-                    "status": ev.status,
-                    "createdAt": ev.createdAt.isoformat() if ev.createdAt else None,
-                })
+                evals_data.append(
+                    {
+                        "id": ev.id,
+                        "versionId": ev.versionId,
+                        "perCriterionScore": ev.perCriterionScore,
+                        "suggestedTotalScore": ev.suggestedTotalScore,
+                        "suggestedFeedback": ev.suggestedFeedback,
+                        "status": ev.status,
+                        "createdAt": ev.createdAt.isoformat() if ev.createdAt else None,
+                    }
+                )
 
         item = {
             "id": s.id,
@@ -234,7 +229,10 @@ def list_submissions(
     return result
 
 
-@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions/ocr-scan", dependencies=[Depends(rate_limit("ocr-scan", max_requests=120, window_seconds=600))])
+@submissions_router.post(
+    "/classes/{class_id}/assignments/{assignment_id}/submissions/ocr-scan",
+    dependencies=[Depends(rate_limit("ocr-scan", max_requests=120, window_seconds=600))],
+)
 async def ocr_scan_preview(
     class_id: str,
     assignment_id: str,
@@ -250,18 +248,12 @@ async def ocr_scan_preview(
         )
 
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     if not enrollment or enrollment.role != ClassRole.STUDENT:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda belum terdaftar di kelas ini")
 
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
@@ -327,27 +319,36 @@ async def ocr_scan_preview(
                 detail=_user_message(e, "PDF tidak dapat dibaca. Pastikan file tidak rusak atau terkunci kata sandi."),
             ) from e
         for p in pdf_pages:
-            pages_output.append({
-                "pageNumber": p["pageNumber"],
-                "filename": f"page_{p['pageNumber']}.jpg",
-                "status": p["ocrStatus"],
-                "extractedText": p["extractedText"],
-                "confirmedText": p["confirmedText"],
-                "confidence": p["confidence"],
-                "width": p["width"],
-                "height": p["height"],
-                "source": p["source"],
-                "engine": p.get("engine"),
-                "tokens": p.get("tokens", 0),
-                "error": p.get("error"),
-                "ocrMeta": ocr_review.sign_meta(
-                    current_user.id, assignment_id, str(p["pageNumber"]),
-                    ocr_review.page_meta_from_result({
-                        "engine": p.get("engine"), "confidence": p.get("confidence"), "tokens": p.get("tokens", 0),
-                        "status": p.get("ocrStatus"), "text": p.get("extractedText"),
-                    }),
-                ),
-            })
+            pages_output.append(
+                {
+                    "pageNumber": p["pageNumber"],
+                    "filename": f"page_{p['pageNumber']}.jpg",
+                    "status": p["ocrStatus"],
+                    "extractedText": p["extractedText"],
+                    "confirmedText": p["confirmedText"],
+                    "confidence": p["confidence"],
+                    "width": p["width"],
+                    "height": p["height"],
+                    "source": p["source"],
+                    "engine": p.get("engine"),
+                    "tokens": p.get("tokens", 0),
+                    "error": p.get("error"),
+                    "ocrMeta": ocr_review.sign_meta(
+                        current_user.id,
+                        assignment_id,
+                        str(p["pageNumber"]),
+                        ocr_review.page_meta_from_result(
+                            {
+                                "engine": p.get("engine"),
+                                "confidence": p.get("confidence"),
+                                "tokens": p.get("tokens", 0),
+                                "status": p.get("ocrStatus"),
+                                "text": p.get("extractedText"),
+                            }
+                        ),
+                    ),
+                }
+            )
     else:
         for i, (up_file, f_bytes) in enumerate(zip(uploaded_files, file_bytes_list, strict=False)):
             page_num = first_page_number + i
@@ -358,29 +359,33 @@ async def ocr_scan_preview(
                 # Keep the image, so the final submission only has to send this reference.
                 key = await run_in_threadpool(storage.save_sync, f"scan_page_{page_num}.jpg", f_bytes)
                 page_ref = _page_ref(current_user.id, assignment_id, key)
-            pages_output.append({
-                "pageNumber": page_num,
-                "filename": fname,
-                "fileName": fname,
-                "status": res["status"],
-                "extractedText": res["text"],
-                "confirmedText": res["text"],
-                "confidence": res["confidence"],
-                "width": res["width"],
-                "height": res["height"],
-                "source": "IMAGE",
-                "engine": res.get("engine"),
-                "tokens": res.get("tokens", 0),
-                "pageRef": page_ref,
-                "error": res.get("error"),
-                "retake": bool(res.get("retake")),
-                "qualityIssues": res.get("qualityIssues") or [],
-                "preprocess": res.get("preprocess") or [],
-                "ocrMeta": ocr_review.sign_meta(
-                    current_user.id, assignment_id, str(page_num),
-                    ocr_review.page_meta_from_result({**res, "text": res["text"]}),
-                ),
-            })
+            pages_output.append(
+                {
+                    "pageNumber": page_num,
+                    "filename": fname,
+                    "fileName": fname,
+                    "status": res["status"],
+                    "extractedText": res["text"],
+                    "confirmedText": res["text"],
+                    "confidence": res["confidence"],
+                    "width": res["width"],
+                    "height": res["height"],
+                    "source": "IMAGE",
+                    "engine": res.get("engine"),
+                    "tokens": res.get("tokens", 0),
+                    "pageRef": page_ref,
+                    "error": res.get("error"),
+                    "retake": bool(res.get("retake")),
+                    "qualityIssues": res.get("qualityIssues") or [],
+                    "preprocess": res.get("preprocess") or [],
+                    "ocrMeta": ocr_review.sign_meta(
+                        current_user.id,
+                        assignment_id,
+                        str(page_num),
+                        ocr_review.page_meta_from_result({**res, "text": res["text"]}),
+                    ),
+                }
+            )
 
     segmentation = question_segmenter.segment_pages(
         [{"pageNumber": p["pageNumber"], "text": p["confirmedText"] or ""} for p in pages_output]
@@ -405,7 +410,8 @@ def ocr_segment(payload: dict[str, Any], current_user: User = Depends(get_curren
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Daftar halaman tidak valid.")
     clean = [
         {"pageNumber": int(p.get("pageNumber") or i + 1), "text": str(p.get("text") or "")[:100_000]}
-        for i, p in enumerate(pages) if isinstance(p, dict)
+        for i, p in enumerate(pages)
+        if isinstance(p, dict)
     ]
     return question_segmenter.segment_pages(clean)
 
@@ -478,21 +484,15 @@ async def _read_upload(val: Any) -> bytes:
 
 def _check_can_submit(db: Session, user: User, class_id: str, assignment_id: str) -> Assignment:
     if user.role != Role.MAHASISWA:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hanya mahasiswa yang dapat mengumpulkan tugas")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Hanya mahasiswa yang dapat mengumpulkan tugas"
+        )
 
-    enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == user.id)
-        .first()
-    )
+    enrollment = db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == user.id).first()
     if not enrollment or enrollment.role != ClassRole.STUDENT:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda belum terdaftar di kelas ini")
 
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
@@ -706,9 +706,7 @@ async def _extract_document_text(prepared: _PreparedVersion, file_bytes: bytes) 
             prepared.ocr_status = "SUCCESS"
             prepared.page_count = len(pdf_pages)
         except Exception as ocr_err:
-            raise _bad_request(
-                _user_message(ocr_err, "Halaman hasil pindaian di PDF tidak dapat dibaca.")
-            ) from ocr_err
+            raise _bad_request(_user_message(ocr_err, "Halaman hasil pindaian di PDF tidak dapat dibaca.")) from ocr_err
     except (InvalidFormatError, CorruptDocumentError) as e:
         raise _bad_request(str(e)) from e
     except Exception as e:
@@ -825,9 +823,7 @@ def _record_version(
     db: Session, prepared: _PreparedVersion, sub: _SubmissionForm, user_id: str, assignment_id: str
 ) -> tuple[Submission, SubmissionVersion]:
     submission = (
-        db.query(Submission)
-        .filter(Submission.assignmentId == assignment_id, Submission.mahasiswaId == user_id)
-        .first()
+        db.query(Submission).filter(Submission.assignmentId == assignment_id, Submission.mahasiswaId == user_id).first()
     )
     if not submission:
         submission = Submission(assignmentId=assignment_id, mahasiswaId=user_id)
@@ -879,7 +875,11 @@ def _discard_stored_files(prepared: _PreparedVersion, page_ref_keys: dict[int, s
             storage.delete_sync(p_key)
 
 
-@submissions_router.post("/classes/{class_id}/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("submit", max_requests=30, window_seconds=600))])
+@submissions_router.post(
+    "/classes/{class_id}/assignments/{assignment_id}/submissions",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("submit", max_requests=30, window_seconds=600))],
+)
 async def submit_assignment(
     class_id: str,
     assignment_id: str,
@@ -933,9 +933,7 @@ def get_submission_detail(
     cls = sub.assignment.class_
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_owner_student = sub.mahasiswaId == current_user.id
@@ -966,7 +964,11 @@ def get_submission_detail(
                 grade_item["changeReason"] = g.changeReason
             else:
                 grade_item["criteria"] = [
-                    {"criterionId": p.get("criterionId"), "finalScore": p.get("finalScore"), "finalFeedback": p.get("finalFeedback")}
+                    {
+                        "criterionId": p.get("criterionId"),
+                        "finalScore": p.get("finalScore"),
+                        "finalFeedback": p.get("finalFeedback"),
+                    }
                     for p in (g.perCriterionFinal or [])
                 ]
             grades_data.append(grade_item)
@@ -1005,11 +1007,17 @@ def get_submission_detail(
                     "ocrConfidence": p.ocrConfidence,
                     "editRatio": p.editRatio,
                     "studentEdited": p.studentEdited,
-                    "flags": ocr_review.page_flags({
-                        "ocrStatus": p.ocrStatus, "engine": p.engine, "ocrConfidence": p.ocrConfidence,
-                        "editRatio": p.editRatio, "confirmedText": p.confirmedText,
-                        "extractedText": p.extractedText, "source": p.source,
-                    }),
+                    "flags": ocr_review.page_flags(
+                        {
+                            "ocrStatus": p.ocrStatus,
+                            "engine": p.engine,
+                            "ocrConfidence": p.ocrConfidence,
+                            "editRatio": p.editRatio,
+                            "confirmedText": p.confirmedText,
+                            "extractedText": p.extractedText,
+                            "source": p.source,
+                        }
+                    ),
                 }
                 for p in (v.pages or [])
             ],
@@ -1061,7 +1069,9 @@ def get_submission_detail(
             "id": sub.assignment.id,
             "title": sub.assignment.title,
             "instructions": sub.assignment.instructions,
-            "submissionType": sub.assignment.submissionType.value if hasattr(sub.assignment.submissionType, "value") else str(sub.assignment.submissionType),
+            "submissionType": sub.assignment.submissionType.value
+            if hasattr(sub.assignment.submissionType, "value")
+            else str(sub.assignment.submissionType),
             "allowScan": sub.assignment.allowScan,
             "dueDate": sub.assignment.dueDate.isoformat() if sub.assignment.dueDate else None,
             "maxScore": sub.assignment.maxScore,
@@ -1077,6 +1087,8 @@ def get_submission_detail(
         "evaluations": evals_data,
         "versions": versions_data,
     }
+
+
 def retrieve_relevant_chunks(
     db: Session,
     assignment_id: str,
@@ -1108,26 +1120,31 @@ def retrieve_relevant_chunks(
         ORDER BY ce.embedding <=> CAST(:vec AS vector) ASC
         LIMIT :top_k
     """)
-    rows = db.execute(sql, {
-        "vec": vec_str,
-        "assignment_id": assignment_id,
-        "model": model,
-        "dimension": dimension,
-        "top_k": top_k,
-    }).fetchall()
+    rows = db.execute(
+        sql,
+        {
+            "vec": vec_str,
+            "assignment_id": assignment_id,
+            "model": model,
+            "dimension": dimension,
+            "top_k": top_k,
+        },
+    ).fetchall()
     results = []
     for r in rows:
-        results.append({
-            "chunkId": r[0],
-            "documentVersionId": r[1],
-            "chunkIndex": r[2],
-            "text": r[3],
-            "rawText": r[3],
-            "locator": r[4],
-            "documentName": r[5] or "Dokumen Acuan",
-            "documentId": r[6],
-            "similarity": round(float(r[7]), 4),
-        })
+        results.append(
+            {
+                "chunkId": r[0],
+                "documentVersionId": r[1],
+                "chunkIndex": r[2],
+                "text": r[3],
+                "rawText": r[3],
+                "locator": r[4],
+                "documentName": r[5] or "Dokumen Acuan",
+                "documentId": r[6],
+                "similarity": round(float(r[7]), 4),
+            }
+        )
     return results
 
 
@@ -1161,9 +1178,14 @@ class _GradingContext:
         self.question_refs: dict[str, str | None] = {cr.id: cr.questionRefs for cr in assignment.rubric.criteria}
         self.pages: list[dict[str, Any]] = [
             {
-                "pageNumber": p.pageNumber, "ocrStatus": p.ocrStatus, "engine": p.engine,
-                "ocrConfidence": p.ocrConfidence, "editRatio": p.editRatio, "source": p.source,
-                "extractedText": p.extractedText, "confirmedText": p.confirmedText,
+                "pageNumber": p.pageNumber,
+                "ocrStatus": p.ocrStatus,
+                "engine": p.engine,
+                "ocrConfidence": p.ocrConfidence,
+                "editRatio": p.editRatio,
+                "source": p.source,
+                "extractedText": p.extractedText,
+                "confirmedText": p.confirmedText,
             }
             for p in (active_ver.pages or [])
         ]
@@ -1178,7 +1200,9 @@ class _GradingContext:
 
 def _load_owned_submission(submission_id: str, current_user: User, db: Session) -> Submission:
     if current_user.role != Role.DOSEN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hanya dosen yang dapat menjalankan penilaian AI")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Hanya dosen yang dapat menjalankan penilaian AI"
+        )
 
     sub = db.query(Submission).filter(Submission.id == submission_id).first()
     if not sub:
@@ -1319,7 +1343,10 @@ def _serialize_evaluation(ev: EvaluationRun) -> dict[str, Any]:
     }
 
 
-@submissions_router.post("/submissions/{submission_id}/grade", dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))])
+@submissions_router.post(
+    "/submissions/{submission_id}/grade",
+    dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))],
+)
 async def grade_submission_endpoint(
     submission_id: str,
     current_user: User = Depends(get_current_user),
@@ -1356,7 +1383,10 @@ async def _draft_job(ctx: _GradingContext, job: grading_jobs.GradingJob) -> dict
     return await run_in_threadpool(_save_evaluation, ctx, result, reference_blocks)
 
 
-@submissions_router.get("/submissions/{submission_id}/grade/stream", dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))])
+@submissions_router.get(
+    "/submissions/{submission_id}/grade/stream",
+    dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))],
+)
 async def grade_submission_stream(
     submission_id: str,
     request: Request,
@@ -1473,10 +1503,7 @@ def finalize_grade(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda bukan pengajar kelas ini")
 
     # Optimistic concurrency check
-    if (
-        sub.activeVersionId != req.expectedSubmissionVersionId
-        or sub.releasedGradeId != req.expectedReleasedGradeId
-    ):
+    if sub.activeVersionId != req.expectedSubmissionVersionId or sub.releasedGradeId != req.expectedReleasedGradeId:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Jawaban atau nilai telah berubah. Muat ulang sebelum merilis.",
@@ -1493,20 +1520,29 @@ def finalize_grade(
             .first()
         )
         if not ev_run:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Draf AI yang dirujuk tidak ditemukan untuk tugas ini")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Draf AI yang dirujuk tidak ditemukan untuk tugas ini"
+            )
 
     if req.perCriterion:
         rubric = sub.assignment.rubric
         if not rubric or not rubric.criteria:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tugas tidak memiliki rubrik; kirim nilai total saja")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Tugas tidak memiliki rubrik; kirim nilai total saja"
+            )
         criteria_by_id = {cr.id: cr for cr in rubric.criteria}
         seen: set[str] = set()
         for item in req.perCriterion:
             cr = criteria_by_id.get(item.criterionId)
             if cr is None:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Kriteria {item.criterionId} bukan bagian dari rubrik tugas ini")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Kriteria {item.criterionId} bukan bagian dari rubrik tugas ini",
+                )
             if item.criterionId in seen:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Kriteria '{cr.label}' dikirim lebih dari sekali")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=f"Kriteria '{cr.label}' dikirim lebih dari sekali"
+                )
             seen.add(item.criterionId)
             if item.finalScore > cr.maxScore:
                 raise HTTPException(
@@ -1515,7 +1551,9 @@ def finalize_grade(
                 )
         missing = [cr.label for cr in rubric.criteria if cr.id not in seen]
         if missing:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Skor final belum diisi untuk: {', '.join(missing)}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=f"Skor final belum diisi untuk: {', '.join(missing)}"
+            )
 
         per_criterion_final = [item.model_dump() for item in req.perCriterion]
         # The server, not the client, decides the weighted total.
@@ -1636,9 +1674,7 @@ def download_submission_file(
     cls = sub.assignment.class_
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_owner = sub.mahasiswaId == current_user.id
@@ -1657,7 +1693,11 @@ def download_submission_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File tidak ditemukan")
 
     file_bytes = storage.get_sync(ver.fileUrl)
-    media_type = "application/pdf" if ver.type in (SubmissionType.PDF, SubmissionType.SCAN) else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    media_type = (
+        "application/pdf"
+        if ver.type in (SubmissionType.PDF, SubmissionType.SCAN)
+        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
 
     return Response(
         content=file_bytes,
@@ -1681,9 +1721,7 @@ def get_submission_page_image(
     cls = sub.assignment.class_
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_owner = sub.mahasiswaId == current_user.id
@@ -1714,4 +1752,3 @@ def get_submission_page_image(
         media_type=media_type,
         headers={"Content-Disposition": content_disposition("inline", page.imageName or f"page_{page_number}.jpg")},
     )
-

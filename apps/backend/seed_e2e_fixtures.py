@@ -88,10 +88,14 @@ def seed_fixtures():
 
         # Enrollments
         def ensure_enrollment(class_id: str, user_id: str, role: ClassRole):
-            enr = db.query(Enrollment).filter(
-                Enrollment.classId == class_id,
-                Enrollment.mahasiswaId == user_id,
-            ).first()
+            enr = (
+                db.query(Enrollment)
+                .filter(
+                    Enrollment.classId == class_id,
+                    Enrollment.mahasiswaId == user_id,
+                )
+                .first()
+            )
             if not enr:
                 enr = Enrollment(classId=class_id, mahasiswaId=user_id, role=role)
                 db.add(enr)

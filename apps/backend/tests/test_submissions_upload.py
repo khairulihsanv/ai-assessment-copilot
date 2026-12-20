@@ -91,6 +91,7 @@ def client():
 @pytest.fixture
 def setup_upload_env(db_session):
     import uuid
+
     uid = uuid.uuid4().hex[:8]
 
     # Dosen
@@ -230,7 +231,13 @@ def test_valid_docx_upload(client, setup_upload_env, db_session):
     response = client.post(
         f"/classes/{env['class'].id}/assignments/{env['asg_any'].id}/submissions",
         headers={"Authorization": f"Bearer {env['mhs_token']}"},
-        files={"file": ("laporan.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        files={
+            "file": (
+                "laporan.docx",
+                docx_bytes,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
     )
     assert response.status_code == 201, response.text
     data = response.json()
@@ -315,7 +322,9 @@ def test_format_mismatch_rejected(client, setup_upload_env):
     response = client.post(
         f"/classes/{env['class'].id}/assignments/{env['asg_pdf'].id}/submissions",
         headers={"Authorization": f"Bearer {env['mhs_token']}"},
-        files={"file": ("dok.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        files={
+            "file": ("dok.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        },
     )
     assert response.status_code == 400
     assert "hanya menerima format" in response.text.lower() or "pdf" in response.text.lower()
@@ -420,7 +429,9 @@ def test_file_download_refuses_version_of_another_submission(client, setup_uploa
     leaked = client.get(f"/submissions/{mine['submissionId']}/file?versionId={theirs['versionId']}", headers=auth)
     assert leaked.status_code == 404
 
-    page = client.get(f"/submissions/{mine['submissionId']}/pages/1/image?versionId={theirs['versionId']}", headers=auth)
+    page = client.get(
+        f"/submissions/{mine['submissionId']}/pages/1/image?versionId={theirs['versionId']}", headers=auth
+    )
     assert page.status_code == 404
 
 
@@ -444,7 +455,9 @@ def test_upload_ticket_opens_only_its_own_path(client, setup_upload_env):
     ticket = upload_ticket(env["mhs"].id, path, "submission")
     headers = {"Authorization": f"Bearer {ticket}"}
 
-    ok = client.post(path, headers=headers, files={"file": ("a.pdf", create_valid_pdf_bytes("Jawaban"), "application/pdf")})
+    ok = client.post(
+        path, headers=headers, files={"file": ("a.pdf", create_valid_pdf_bytes("Jawaban"), "application/pdf")}
+    )
     assert ok.status_code == 201, ok.text
 
     # Not a session: every other endpoint refuses it.

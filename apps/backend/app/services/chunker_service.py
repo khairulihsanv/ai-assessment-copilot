@@ -39,14 +39,16 @@ def chunk_text(
                 current_chunk = p_clean
         else:
             if current_chunk:
-                chunks.append({
-                    "chunkIndex": chunk_index,
-                    "tokenEstimate": len(current_chunk) // 4,
-                    "rawText": current_chunk,
-                    "normalizedText": current_chunk.lower(),
-                    "locator": {"type": locator_type, "index": chunk_index},
-                    "checksum": sha256_text(current_chunk),
-                })
+                chunks.append(
+                    {
+                        "chunkIndex": chunk_index,
+                        "tokenEstimate": len(current_chunk) // 4,
+                        "rawText": current_chunk,
+                        "normalizedText": current_chunk.lower(),
+                        "locator": {"type": locator_type, "index": chunk_index},
+                        "checksum": sha256_text(current_chunk),
+                    }
+                )
                 chunk_index += 1
 
             # Handle paragraph itself if it's longer than max_chunk_chars
@@ -54,14 +56,16 @@ def chunk_text(
                 start = 0
                 while start < len(p_clean):
                     sub = p_clean[start : start + max_chunk_chars]
-                    chunks.append({
-                        "chunkIndex": chunk_index,
-                        "tokenEstimate": len(sub) // 4,
-                        "rawText": sub,
-                        "normalizedText": sub.lower(),
-                        "locator": {"type": locator_type, "index": chunk_index},
-                        "checksum": sha256_text(sub),
-                    })
+                    chunks.append(
+                        {
+                            "chunkIndex": chunk_index,
+                            "tokenEstimate": len(sub) // 4,
+                            "rawText": sub,
+                            "normalizedText": sub.lower(),
+                            "locator": {"type": locator_type, "index": chunk_index},
+                            "checksum": sha256_text(sub),
+                        }
+                    )
                     chunk_index += 1
                     start += max_chunk_chars - overlap_chars
                 current_chunk = ""
@@ -69,13 +73,15 @@ def chunk_text(
                 current_chunk = p_clean
 
     if current_chunk:
-        chunks.append({
-            "chunkIndex": chunk_index,
-            "tokenEstimate": len(current_chunk) // 4,
-            "rawText": current_chunk,
-            "normalizedText": current_chunk.lower(),
-            "locator": {"type": locator_type, "index": chunk_index},
-            "checksum": sha256_text(current_chunk),
-        })
+        chunks.append(
+            {
+                "chunkIndex": chunk_index,
+                "tokenEstimate": len(current_chunk) // 4,
+                "rawText": current_chunk,
+                "normalizedText": current_chunk.lower(),
+                "locator": {"type": locator_type, "index": chunk_index},
+                "checksum": sha256_text(current_chunk),
+            }
+        )
 
     return chunks

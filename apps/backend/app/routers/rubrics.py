@@ -24,9 +24,7 @@ def list_rubrics(
 
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_privileged = is_dosen or is_assistant
@@ -34,12 +32,7 @@ def list_rubrics(
     if not is_privileged and not enrollment:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akses ditolak")
 
-    rubrics = (
-        db.query(Rubric)
-        .filter(Rubric.classId == class_id)
-        .order_by(Rubric.createdAt.desc())
-        .all()
-    )
+    rubrics = db.query(Rubric).filter(Rubric.classId == class_id).order_by(Rubric.createdAt.desc()).all()
 
     result = []
     for r in rubrics:
@@ -60,15 +53,17 @@ def list_rubrics(
             item["questionRefs"] = cr.questionRefs
             crit_list.append(item)
 
-        result.append({
-            "id": r.id,
-            "title": r.title,
-            "createdAt": r.createdAt.isoformat() if r.createdAt else None,
-            "classId": r.classId,
-            "createdById": r.createdById,
-            "_count": {"assignments": len(r.assignments)},
-            "criteria": crit_list,
-        })
+        result.append(
+            {
+                "id": r.id,
+                "title": r.title,
+                "createdAt": r.createdAt.isoformat() if r.createdAt else None,
+                "classId": r.classId,
+                "createdById": r.createdById,
+                "_count": {"assignments": len(r.assignments)},
+                "criteria": crit_list,
+            }
+        )
 
     return result
 
@@ -81,11 +76,15 @@ async def create_rubric(
     db: Session = Depends(get_db),
 ):
     if current_user.role != Role.DOSEN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hanya dosen yang dapat membuat rubrik penilaian")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Hanya dosen yang dapat membuat rubrik penilaian"
+        )
 
     cls = db.query(Class).filter(Class.id == class_id).first()
     if not cls or cls.dosenId != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Kelas tidak ditemukan atau Anda bukan pengajar di kelas ini")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Kelas tidak ditemukan atau Anda bukan pengajar di kelas ini"
+        )
 
     rubric = Rubric(
         title=req.title,
@@ -139,19 +138,13 @@ def get_rubric_detail(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rubric = (
-        db.query(Rubric)
-        .filter(Rubric.id == rubric_id, Rubric.classId == class_id)
-        .first()
-    )
+    rubric = db.query(Rubric).filter(Rubric.id == rubric_id, Rubric.classId == class_id).first()
     if not rubric:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rubrik tidak ditemukan")
 
     is_dosen = rubric.class_.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     if not is_dosen and not enrollment:
         # Only the lecturer and members of the class may see its rubrics (found by the Session 5 access matrix).
@@ -197,11 +190,7 @@ async def update_rubric(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    rubric = (
-        db.query(Rubric)
-        .filter(Rubric.id == rubric_id, Rubric.classId == class_id)
-        .first()
-    )
+    rubric = db.query(Rubric).filter(Rubric.id == rubric_id, Rubric.classId == class_id).first()
     if not rubric or rubric.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rubrik tidak ditemukan")
 
@@ -251,11 +240,7 @@ def delete_rubric(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    rubric = (
-        db.query(Rubric)
-        .filter(Rubric.id == rubric_id, Rubric.classId == class_id)
-        .first()
-    )
+    rubric = db.query(Rubric).filter(Rubric.id == rubric_id, Rubric.classId == class_id).first()
     if not rubric or rubric.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rubrik tidak ditemukan")
 
@@ -295,21 +280,25 @@ def get_rubrics_hub(
                 }
                 for cr in r.criteria
             ]
-            rubrics_data.append({
-                "id": r.id,
-                "title": r.title,
-                "classId": r.classId,
-                "createdById": r.createdById,
-                "createdAt": r.createdAt.isoformat() if r.createdAt else None,
-                "criteria": crit_data,
-                "_count": {"assignments": len(r.assignments)},
-            })
+            rubrics_data.append(
+                {
+                    "id": r.id,
+                    "title": r.title,
+                    "classId": r.classId,
+                    "createdById": r.createdById,
+                    "createdAt": r.createdAt.isoformat() if r.createdAt else None,
+                    "criteria": crit_data,
+                    "_count": {"assignments": len(r.assignments)},
+                }
+            )
 
-        result.append({
-            "id": c.id,
-            "name": c.name,
-            "subject": c.subject,
-            "rubrics": rubrics_data,
-        })
+        result.append(
+            {
+                "id": c.id,
+                "name": c.name,
+                "subject": c.subject,
+                "rubrics": rubrics_data,
+            }
+        )
 
     return result

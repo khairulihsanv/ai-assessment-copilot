@@ -42,12 +42,7 @@ def get_classes(current_user: User = Depends(get_current_user), db: Session = De
     is_dosen = current_user.role == Role.DOSEN
 
     if is_dosen:
-        classes = (
-            db.query(Class)
-            .filter(Class.dosenId == current_user.id)
-            .order_by(Class.createdAt.desc())
-            .all()
-        )
+        classes = db.query(Class).filter(Class.dosenId == current_user.id).order_by(Class.createdAt.desc()).all()
     else:
         classes = (
             db.query(Class)
@@ -125,7 +120,11 @@ def create_class(
     }
 
 
-@classes_router.post("/join", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit("join-class", max_requests=10, window_seconds=600))])
+@classes_router.post(
+    "/join",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("join-class", max_requests=10, window_seconds=600))],
+)
 def join_class(
     req: JoinClassSchema,
     current_user: User = Depends(get_current_user),
@@ -153,9 +152,7 @@ def join_class(
         )
 
     existing = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == cls.id, Enrollment.mahasiswaId == current_user.id).first()
     )
     if existing:
         raise HTTPException(
@@ -186,9 +183,7 @@ def get_class_detail(
 
     is_dosen = current_user.role == Role.DOSEN and cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_privileged = is_dosen or is_assistant
@@ -249,12 +244,16 @@ def get_class_detail(
     subs_by_assignment: dict[str, list[Submission]] = {}
     for s in sub_query.all():
         subs_by_assignment.setdefault(s.assignmentId, []).append(s)
-    counts = dict(
-        db.query(Submission.assignmentId, func.count(Submission.id))
-        .filter(Submission.assignmentId.in_(assignment_ids))
-        .group_by(Submission.assignmentId)
-        .all()
-    ) if assignment_ids else {}
+    counts = (
+        dict(
+            db.query(Submission.assignmentId, func.count(Submission.id))
+            .filter(Submission.assignmentId.in_(assignment_ids))
+            .group_by(Submission.assignmentId)
+            .all()
+        )
+        if assignment_ids
+        else {}
+    )
 
     assignments_data = []
     for a in assignments:
@@ -266,57 +265,68 @@ def get_class_detail(
             grades_data = []
             for g in s.grades:
                 if is_privileged or g.status == "RELEASED":
-                    grades_data.append({
-                        "id": g.id,
-                        "status": g.status,
-                        "finalScore": g.finalScore,
-                        "finalFeedback": g.finalFeedback,
-                        "isAIAssisted": g.isAIAssisted,
-                        "createdAt": g.createdAt.isoformat() if g.createdAt else None,
-                    })
+                    grades_data.append(
+                        {
+                            "id": g.id,
+                            "status": g.status,
+                            "finalScore": g.finalScore,
+                            "finalFeedback": g.finalFeedback,
+                            "isAIAssisted": g.isAIAssisted,
+                            "createdAt": g.createdAt.isoformat() if g.createdAt else None,
+                        }
+                    )
 
             released_grade = next((g for g in grades_data if g["id"] == s.releasedGradeId), None)
 
-            subs_data.append({
-                "id": s.id,
-                "assignmentId": s.assignmentId,
-                "userId": s.mahasiswaId,
-                "activeVersionId": s.activeVersionId,
-                "releasedGradeId": s.releasedGradeId,
-                "createdAt": s.createdAt.isoformat() if s.createdAt else None,
-                "grades": grades_data,
-                "released": released_grade,
-                "versions": [
-                    {
-                        "id": v.id,
-                        "versionNumber": v.versionNumber,
-                        "type": v.type.value if hasattr(v.type, "value") else str(v.type),
-                        "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
-                    }
-                    for v in s.versions
-                ],
-            })
+            subs_data.append(
+                {
+                    "id": s.id,
+                    "assignmentId": s.assignmentId,
+                    "userId": s.mahasiswaId,
+                    "activeVersionId": s.activeVersionId,
+                    "releasedGradeId": s.releasedGradeId,
+                    "createdAt": s.createdAt.isoformat() if s.createdAt else None,
+                    "grades": grades_data,
+                    "released": released_grade,
+                    "versions": [
+                        {
+                            "id": v.id,
+                            "versionNumber": v.versionNumber,
+                            "type": v.type.value if hasattr(v.type, "value") else str(v.type),
+                            "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
+                        }
+                        for v in s.versions
+                    ],
+                }
+            )
 
         sub_count = counts.get(a.id, 0)
 
-        assignments_data.append({
-            "id": a.id,
-            "title": a.title,
-            "instructions": a.instructions,
-            "submissionType": a.submissionType.value if hasattr(a.submissionType, "value") else str(a.submissionType),
-            "dueDate": a.dueDate.isoformat() if a.dueDate else None,
-            "maxScore": a.maxScore,
-            "allowLateSubmission": a.allowLateSubmission,
-            "status": a.status.value if hasattr(a.status, "value") else str(a.status),
-            "createdAt": a.createdAt.isoformat() if a.createdAt else None,
-            "submissions": subs_data,
-            "_count": {"submissions": sub_count},
-        })
+        assignments_data.append(
+            {
+                "id": a.id,
+                "title": a.title,
+                "instructions": a.instructions,
+                "submissionType": a.submissionType.value
+                if hasattr(a.submissionType, "value")
+                else str(a.submissionType),
+                "dueDate": a.dueDate.isoformat() if a.dueDate else None,
+                "maxScore": a.maxScore,
+                "allowLateSubmission": a.allowLateSubmission,
+                "status": a.status.value if hasattr(a.status, "value") else str(a.status),
+                "createdAt": a.createdAt.isoformat() if a.createdAt else None,
+                "submissions": subs_data,
+                "_count": {"submissions": sub_count},
+            }
+        )
 
     # Rubrics
     rubrics = (
         db.query(Rubric)
-        .options(selectinload(Rubric.criteria), selectinload(Rubric.assignments).load_only(Assignment.id, Assignment.rubricId))
+        .options(
+            selectinload(Rubric.criteria),
+            selectinload(Rubric.assignments).load_only(Assignment.id, Assignment.rubricId),
+        )
         .filter(Rubric.classId == class_id)
         .order_by(Rubric.createdAt.desc())
         .all()
@@ -339,15 +349,17 @@ def get_class_detail(
                 item["material"] = cr.material
             crit_data.append(item)
 
-        rubrics_data.append({
-            "id": r.id,
-            "title": r.title,
-            "createdAt": r.createdAt.isoformat() if r.createdAt else None,
-            "classId": r.classId,
-            "createdById": r.createdById,
-            "_count": {"assignments": len(r.assignments)},
-            "criteria": crit_data,
-        })
+        rubrics_data.append(
+            {
+                "id": r.id,
+                "title": r.title,
+                "createdAt": r.createdAt.isoformat() if r.createdAt else None,
+                "classId": r.classId,
+                "createdById": r.createdById,
+                "_count": {"assignments": len(r.assignments)},
+                "criteria": crit_data,
+            }
+        )
 
     result = {
         "id": cls.id,

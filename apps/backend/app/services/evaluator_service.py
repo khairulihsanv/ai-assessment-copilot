@@ -386,13 +386,15 @@ def _verify_quotes(
         start, end = match_span
         if any(not (end <= v["start"] or start >= v["end"]) for v in verified):
             continue  # overlapping duplicate
-        verified.append({
-            "start": start,
-            "end": end,
-            "quote": original_text[start:end],
-            "passageId": passage["id"] if passage else None,
-            "relevance": _clip(str(ev.get("relevance") or ""), 300),
-        })
+        verified.append(
+            {
+                "start": start,
+                "end": end,
+                "quote": original_text[start:end],
+                "passageId": passage["id"] if passage else None,
+                "relevance": _clip(str(ev.get("relevance") or ""), 300),
+            }
+        )
         if len(verified) >= MAX_EVIDENCE_PER_CRITERION:
             break
     return verified, dropped
@@ -435,15 +437,17 @@ def apply_guards(
         item = mapped.get(cid)
         if item is None:
             missing.append(cid)
-            per_criterion.append({
-                "criterionId": cid,
-                "score": 0.0,
-                "confidence": "low",
-                "reasoning": "Model tidak memberikan penilaian untuk kriteria ini. Perlu dinilai manual oleh dosen.",
-                "feedback": "",
-                "evidence": [],
-                "needsReview": True,
-            })
+            per_criterion.append(
+                {
+                    "criterionId": cid,
+                    "score": 0.0,
+                    "confidence": "low",
+                    "reasoning": "Model tidak memberikan penilaian untuk kriteria ini. Perlu dinilai manual oleh dosen.",
+                    "feedback": "",
+                    "evidence": [],
+                    "needsReview": True,
+                }
+            )
             continue
 
         score = _to_float(item.get("score"))
@@ -459,15 +463,17 @@ def apply_guards(
         if not evidence:
             confidence = "low"
 
-        per_criterion.append({
-            "criterionId": cid,
-            "score": round(score, 2),
-            "confidence": confidence,
-            "reasoning": _clip(str(item.get("reasoning") or ""), 2000),
-            "feedback": _clip(str(item.get("feedback") or ""), 2000),
-            "evidence": evidence,
-            "needsReview": bool(not evidence or confidence == "low" or score_invalid),
-        })
+        per_criterion.append(
+            {
+                "criterionId": cid,
+                "score": round(score, 2),
+                "confidence": confidence,
+                "reasoning": _clip(str(item.get("reasoning") or ""), 2000),
+                "feedback": _clip(str(item.get("feedback") or ""), 2000),
+                "evidence": evidence,
+                "needsReview": bool(not evidence or confidence == "low" or score_invalid),
+            }
+        )
 
     suggested_feedback = str(content.get("suggestedFeedback") or "").strip() if isinstance(content, dict) else ""
     if not suggested_feedback:
@@ -491,7 +497,9 @@ def apply_guards(
 # ---------------------------------------------------------------------------
 
 
-def _mock_llm_result(criteria: list[dict[str, Any]], passages: list[dict[str, Any]], by_criterion: dict[str, Any]) -> LLMResult:
+def _mock_llm_result(
+    criteria: list[dict[str, Any]], passages: list[dict[str, Any]], by_criterion: dict[str, Any]
+) -> LLMResult:
     passages_by_id = {p["id"]: p for p in passages}
     per_crit = []
     for c in criteria:
@@ -501,14 +509,16 @@ def _mock_llm_result(criteria: list[dict[str, Any]], passages: list[dict[str, An
             text = passages_by_id[top]["text"]
             first_sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
             evidence.append({"passageId": top, "quote": first_sentence[:160], "relevance": "Kutipan mock."})
-        per_crit.append({
-            "criterionId": c["id"],
-            "score": round(float(c.get("maxScore") or 10.0) * 0.85, 1),
-            "confidence": "medium",
-            "reasoning": f"Evaluasi mock kriteria {c['label']} dengan skor 85%.",
-            "feedback": f"Masukan mock untuk {c['label']}.",
-            "evidence": evidence,
-        })
+        per_crit.append(
+            {
+                "criterionId": c["id"],
+                "score": round(float(c.get("maxScore") or 10.0) * 0.85, 1),
+                "confidence": "medium",
+                "reasoning": f"Evaluasi mock kriteria {c['label']} dengan skor 85%.",
+                "feedback": f"Masukan mock untuk {c['label']}.",
+                "evidence": evidence,
+            }
+        )
     return LLMResult(
         content={"perCriterion": per_crit, "suggestedFeedback": "Hasil evaluasi model mock untuk pengujian otomatis."},
         provider="mock",
@@ -823,7 +833,9 @@ async def evaluate_submission(
             # The provider counts tokens differently from our estimate: send fewer passages.
             if exc.too_large and shrinks < TOO_LARGE_RETRIES and len(prompt_passages) > 1:
                 shrinks += 1
-                budget = max(MIN_PROMPT_TOKENS // 2, int(estimate_tokens(SYSTEM_PROMPT + user_prompt) * TOO_LARGE_SHRINK))
+                budget = max(
+                    MIN_PROMPT_TOKENS // 2, int(estimate_tokens(SYSTEM_PROMPT + user_prompt) * TOO_LARGE_SHRINK)
+                )
                 continue
             raise EvaluationFailedError(str(exc)) from exc
     account(llm_result, user_prompt)
