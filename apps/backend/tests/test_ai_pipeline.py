@@ -26,7 +26,13 @@ from app.security.tokens import create_access_token
 from app.services import grading_jobs, llm_client
 from app.services.ai.common import status_error
 from app.services.anonymizer import anonymize_text, masked_quote_to_regex
-from app.services.evaluator_service import EvaluationFailedError, evaluate_submission
+from app.services.evaluator_service import (
+    RUBRIC_CONDENSED_NOTE,
+    RUBRIC_DETAIL_LEVELS,
+    EvaluationFailedError,
+    choose_rubric_detail,
+    evaluate_submission,
+)
 from app.services.evidence_service import PASSAGE_MAX_CHARS, split_passages
 from app.services.llm_client import LLMResult, parse_json_object
 
@@ -38,7 +44,13 @@ ANSWER = (
 )
 
 CRITERIA = [
-    {"id": "crit-konsep", "label": "Pemahaman konsep", "description": "Tujuan normalisasi", "maxScore": 10.0, "weight": 30.0},
+    {
+        "id": "crit-konsep",
+        "label": "Pemahaman konsep",
+        "description": "Tujuan normalisasi",
+        "maxScore": 10.0,
+        "weight": 30.0,
+    },
     {"id": "crit-2nf", "label": "Bentuk normal", "description": "Penerapan 2NF", "maxScore": 10.0, "weight": 70.0},
 ]
 
@@ -269,8 +281,15 @@ async def test_llm_offline_fails_cleanly(monkeypatch):
 @pytest.fixture
 def graded_env(db_session):
     uid = uuid.uuid4().hex[:8]
-    dosen = User(email=f"dosen_pipe_{uid}@example.com", name="Dosen Pipe", role=Role.DOSEN, passwordHash=hash_password("x" * 12))
-    mhs = User(email=f"mhs_pipe_{uid}@example.com", name="Bagas Pratama", role=Role.MAHASISWA, passwordHash=hash_password("x" * 12))
+    dosen = User(
+        email=f"dosen_pipe_{uid}@example.com", name="Dosen Pipe", role=Role.DOSEN, passwordHash=hash_password("x" * 12)
+    )
+    mhs = User(
+        email=f"mhs_pipe_{uid}@example.com",
+        name="Bagas Pratama",
+        role=Role.MAHASISWA,
+        passwordHash=hash_password("x" * 12),
+    )
     db_session.add_all([dosen, mhs])
     db_session.commit()
     cls = Class(name="Kelas Pipe", dosenId=dosen.id, enrollmentKey=f"PP{uid[:6].upper()}")
@@ -307,7 +326,15 @@ def graded_env(db_session):
     db_session.commit()
     token = create_access_token({"sub": dosen.id, "email": dosen.email, "role": dosen.role.value})
     mhs_token = create_access_token({"sub": mhs.id, "email": mhs.email, "role": mhs.role.value})
-    return {"sub": sub, "ver": ver, "crits": crits, "token": token, "mhs_token": mhs_token, "cls": cls, "assignment": assignment}
+    return {
+        "sub": sub,
+        "ver": ver,
+        "crits": crits,
+        "token": token,
+        "mhs_token": mhs_token,
+        "cls": cls,
+        "assignment": assignment,
+    }
 
 
 def _offline(monkeypatch):
@@ -365,10 +392,13 @@ def test_finalize_with_per_criterion_recomputes_weighted_total(client, graded_en
     too_high = client.post(
         f"/submissions/{env['sub'].id}/finalize",
         headers=headers,
-        json={**base, "perCriterion": [
-            {"criterionId": c1.id, "aiScore": 8.5, "finalScore": 11, "decision": "edited"},
-            {"criterionId": c2.id, "aiScore": 8.5, "finalScore": 5, "decision": "edited"},
-        ]},
+        json={
+            **base,
+            "perCriterion": [
+                {"criterionId": c1.id, "aiScore": 8.5, "finalScore": 11, "decision": "edited"},
+                {"criterionId": c2.id, "aiScore": 8.5, "finalScore": 5, "decision": "edited"},
+            ],
+        },
     )
     assert too_high.status_code == 400
 
@@ -382,10 +412,25 @@ def test_finalize_with_per_criterion_recomputes_weighted_total(client, graded_en
     ok = client.post(
         f"/submissions/{env['sub'].id}/finalize",
         headers=headers,
-        json={**base, "perCriterion": [
-            {"criterionId": c1.id, "aiScore": 8.5, "finalScore": 8.5, "decision": "accepted", "finalFeedback": "Tepat."},
-            {"criterionId": c2.id, "aiScore": 8.5, "finalScore": 5, "decision": "edited", "finalFeedback": "Contoh kurang."},
-        ]},
+        json={
+            **base,
+            "perCriterion": [
+                {
+                    "criterionId": c1.id,
+                    "aiScore": 8.5,
+                    "finalScore": 8.5,
+                    "decision": "accepted",
+                    "finalFeedback": "Tepat.",
+                },
+                {
+                    "criterionId": c2.id,
+                    "aiScore": 8.5,
+                    "finalScore": 5,
+                    "decision": "edited",
+                    "finalFeedback": "Contoh kurang.",
+                },
+            ],
+        },
     )
     assert ok.status_code == 200, ok.text
     grade = ok.json()["grade"]
@@ -588,7 +633,9 @@ def test_rubric_criteria_keep_the_order_they_were_written_in(client, graded_env)
     labels = ["Zeta", "Alfa", "Mu", "Beta", "Omega", "Gamma"]
     criteria = [{"label": label, "maxScore": 10, "weight": 100 / len(labels)} for label in labels]
 
-    created = client.post(f"/classes/{class_id}/rubrics", json={"title": "Urutan", "criteria": criteria}, headers=headers)
+    created = client.post(
+        f"/classes/{class_id}/rubrics", json={"title": "Urutan", "criteria": criteria}, headers=headers
+    )
     assert created.status_code in (200, 201), created.text
     rubric_id = created.json()["id"]
 
@@ -681,7 +728,9 @@ async def test_long_answer_is_cut_to_the_prompt_budget(monkeypatch):
     monkeypatch.setattr(settings, "LLM_MAX_READ_PASSES", 1)  # one pass only: what does not fit is flagged
     captured: dict = {}
     monkeypatch.setattr(llm_client, "chat_json", _fake_llm(captured))
-    filler = "\n\n".join(f"Paragraf {i} membahas sejarah basis data relasional dan tokoh-tokohnya. " * 4 for i in range(40))
+    filler = "\n\n".join(
+        f"Paragraf {i} membahas sejarah basis data relasional dan tokoh-tokohnya. " * 4 for i in range(40)
+    )
     answer = ANSWER + "\n\n" + filler
 
     result = await evaluate_submission("Esai", "x", 100.0, CRITERIA, answer)
@@ -877,7 +926,9 @@ async def test_text_past_the_old_24000_char_cut_still_reaches_retrieval(monkeypa
     monkeypatch.setattr(settings, "LLM_MAX_READ_PASSES", 1)
     captured: dict = {}
     monkeypatch.setattr(llm_client, "chat_json", _fake_llm(captured))
-    filler = "\n\n".join(f"Paragraf {i} tentang sejarah komputer pribadi dan perangkat kerasnya." * 3 for i in range(200))
+    filler = "\n\n".join(
+        f"Paragraf {i} tentang sejarah komputer pribadi dan perangkat kerasnya." * 3 for i in range(200)
+    )
     tail = "\n\nKesimpulan: bentuk normal kedua menghapus ketergantungan parsial pada kunci komposit."
     answer = filler + tail
     assert len(answer) > 24000
@@ -911,6 +962,77 @@ async def test_prompt_too_large_for_provider_is_retried_shorter(monkeypatch):
     assert len(prompts) == 2
     assert len(prompts[1]) < len(prompts[0])
     assert result["evaluatorConfig"]["promptShrinks"] == 1
+
+
+LONG_KEY = "Kunci jawaban rinci tentang normalisasi dan bentuk normal kedua. " * 40
+LONG_CRITERIA = [
+    {**c, "description": "Uraian kriteria yang sangat panjang. " * 40, "answerKey": LONG_KEY, "material": LONG_KEY}
+    for c in CRITERIA
+]
+
+
+@pytest.mark.asyncio
+async def test_long_rubric_is_condensed_to_leave_room_for_the_answer(monkeypatch):
+    monkeypatch.setenv("TEST_MOCK_LLM", "false")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_MAX_PROMPT_TOKENS", None)
+    captured: dict = {}
+    monkeypatch.setattr(llm_client, "chat_json", _fake_llm(captured))
+
+    result = await evaluate_submission("Laporan", "Jelaskan normalisasi. " * 200, 100.0, LONG_CRITERIA, ANSWER)
+
+    config = result["evaluatorConfig"]
+    assert config["rubricDetail"] != "full"
+    assert config["promptTokensEstimate"] <= config["promptTokenBudget"]
+    assert LONG_KEY.strip() not in captured["user"]  # clipped, not sent whole
+    assert "Normalisasi bertujuan mengurangi redundansi data." in captured["user"]
+    for pc in result["response"]["perCriterion"]:
+        assert pc["needsReview"] is True
+        assert pc["reasoning"].startswith(RUBRIC_CONDENSED_NOTE)
+
+
+@pytest.mark.asyncio
+async def test_too_large_with_one_passage_condenses_the_rubric_before_failing(monkeypatch):
+    monkeypatch.setenv("TEST_MOCK_LLM", "false")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    # Our estimate says the full rubric fits; the provider disagrees twice.
+    monkeypatch.setattr(settings, "LLM_MAX_PROMPT_TOKENS", 100_000)
+    prompts: list[str] = []
+    ok = _fake_llm({})
+
+    async def picky(system, user, schema=None):
+        prompts.append(user)
+        if len(prompts) <= 2:
+            raise llm_client.LLMUnavailableError("Groq: HTTP 413", too_large=True)
+        return await ok(system, user, schema)
+
+    monkeypatch.setattr(llm_client, "chat_json", picky)
+
+    result = await evaluate_submission("Tugas", "x", 100.0, LONG_CRITERIA, "Normalisasi mengurangi redundansi data.")
+
+    assert len(prompts) == 3
+    assert len(prompts[2]) < len(prompts[1]) < len(prompts[0])
+    assert result["evaluatorConfig"]["rubricDetail"] == "minimal"
+
+
+@pytest.mark.asyncio
+async def test_too_large_at_minimal_detail_fails_without_a_score(monkeypatch):
+    monkeypatch.setenv("TEST_MOCK_LLM", "false")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_MAX_PROMPT_TOKENS", None)
+
+    async def always_too_large(system, user, schema=None):
+        raise llm_client.LLMUnavailableError("Groq: HTTP 413", too_large=True)
+
+    monkeypatch.setattr(llm_client, "chat_json", always_too_large)
+
+    with pytest.raises(EvaluationFailedError):
+        await evaluate_submission("Tugas", "x", 100.0, LONG_CRITERIA, "Normalisasi mengurangi redundansi data.")
+
+
+def test_rubric_detail_without_budget_is_always_full():
+    assert choose_rubric_detail(RUBRIC_DETAIL_LEVELS, lambda d: "x" * 10**6, None) == 0
+    assert choose_rubric_detail(RUBRIC_DETAIL_LEVELS, lambda d: "x" * 10**6, 1000) == len(RUBRIC_DETAIL_LEVELS) - 1
 
 
 def test_groq_reasoning_effort_only_for_reasoning_models(monkeypatch):

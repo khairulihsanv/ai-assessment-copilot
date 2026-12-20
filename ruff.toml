@@ -1,0 +1,2 @@
+# Python scripts in the root scripts/ folder use the backend rules.
+extend = "apps/backend/ruff.toml"

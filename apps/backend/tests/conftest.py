@@ -19,6 +19,7 @@ if str(backend_dir) not in sys.path:
 DEFAULT_TEST_DB_URL = "postgresql://postgres:password@127.0.0.1:5432/ai_assessment_test"
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", DEFAULT_TEST_DB_URL)
 
+
 # ---------------------------------------------------------------------------
 # Strict Safety Guard: Prevent accidental connection/drop to production or dev DB
 # ---------------------------------------------------------------------------
@@ -50,6 +51,7 @@ def assert_safe_test_db(url: str, engine_instance=None) -> None:
                 raise RuntimeError(
                     "SAFETY ABORT: Connected database is 'ai_assessment_copilot' (application database)! Aborting."
                 )
+
 
 # Perform initial URL check before any imports
 assert_safe_test_db(TEST_DATABASE_URL)
@@ -88,7 +90,8 @@ def setup_test_db():
 
     # 1. Clean existing table data if tables already exist
     with engine.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
         DO $$
         DECLARE
             r RECORD;
@@ -100,7 +103,8 @@ def setup_test_db():
                 EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' CASCADE';
             END LOOP;
         END $$;
-        """))
+        """)
+        )
 
     # 2. Execute Alembic migrations to head on the isolated test database
     alembic_ini_path = str(backend_dir / "alembic.ini")
@@ -114,7 +118,8 @@ def setup_test_db():
     # 3. Teardown: clean data at session end while keeping schema intact
     assert_safe_test_db(TEST_DATABASE_URL, engine)
     with engine.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
         DO $$
         DECLARE
             r RECORD;
@@ -126,7 +131,8 @@ def setup_test_db():
                 EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' CASCADE';
             END LOOP;
         END $$;
-        """))
+        """)
+        )
 
 
 @pytest.fixture

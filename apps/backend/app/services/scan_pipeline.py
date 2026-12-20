@@ -45,7 +45,9 @@ def _needs_vision(result: dict[str, Any] | None) -> bool:
         return False
     if result.get("status") == "FAILED" and not result.get("width"):
         return False  # the file itself was rejected (format, size): a vision model cannot help
-    return result.get("status") != "SUCCESS" or float(result.get("confidence") or 0.0) < settings.OCR_VISION_MIN_CONFIDENCE
+    return (
+        result.get("status") != "SUCCESS" or float(result.get("confidence") or 0.0) < settings.OCR_VISION_MIN_CONFIDENCE
+    )
 
 
 async def _vision_result(image_bytes: bytes, fallback: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -74,8 +76,19 @@ async def _vision_result(image_bytes: bytes, fallback: dict[str, Any] | None) ->
 
 
 def _rejected(message: str, issues: list[str], width: int = 0, height: int = 0) -> dict[str, Any]:
-    return {"status": "FAILED", "text": "", "lines": [], "confidence": 0.0, "width": width, "height": height,
-            "error": message, "engine": None, "tokens": 0, "qualityIssues": issues, "retake": True}
+    return {
+        "status": "FAILED",
+        "text": "",
+        "lines": [],
+        "confidence": 0.0,
+        "width": width,
+        "height": height,
+        "error": message,
+        "engine": None,
+        "tokens": 0,
+        "qualityIssues": issues,
+        "retake": True,
+    }
 
 
 async def _prepare(image_bytes: bytes) -> tuple[bytes, list[str], dict[str, Any] | None]:
@@ -125,8 +138,17 @@ async def _read_prepared(image_bytes: bytes, filename: str) -> dict[str, Any]:
         try:
             img = await run_in_threadpool(ocr_service.validate_and_load_image, image_bytes)
         except Exception as exc:
-            return {"status": "FAILED", "text": "", "lines": [], "confidence": 0.0, "width": 0, "height": 0,
-                    "error": str(exc), "engine": _vision_engine_label(), "tokens": 0}
+            return {
+                "status": "FAILED",
+                "text": "",
+                "lines": [],
+                "confidence": 0.0,
+                "width": 0,
+                "height": 0,
+                "error": str(exc),
+                "engine": _vision_engine_label(),
+                "tokens": 0,
+            }
         size = {"width": img.width, "height": img.height, "status": "EMPTY"}
         vision = await _vision_result(image_bytes, size)
         if vision is not None:
@@ -172,15 +194,17 @@ async def read_pdf(pdf_bytes: bytes) -> list[dict[str, Any]]:
         if vision is None:
             page["error"] = as_result.get("error")
             continue
-        page.update({
-            "ocrStatus": "SUCCESS",
-            "extractedText": vision["text"],
-            "confirmedText": vision["text"],
-            "confidence": 0.0,
-            "error": None,
-            "engine": vision["engine"],
-            "tokens": vision["tokens"],
-        })
+        page.update(
+            {
+                "ocrStatus": "SUCCESS",
+                "extractedText": vision["text"],
+                "confirmedText": vision["text"],
+                "confidence": 0.0,
+                "error": None,
+                "engine": vision["engine"],
+                "tokens": vision["tokens"],
+            }
+        )
     return pages
 
 

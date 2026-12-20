@@ -34,7 +34,7 @@ def extract_text_from_pdf(content: bytes) -> str:
             text = page.extract_text() or ""
             if text.strip():
                 pages_text.append(text.strip())
-        
+
         extracted = "\n\n".join(pages_text).strip()
         if not extracted:
             raise EmptyExtractedTextError("Dokumen PDF tidak memuat teks yang dapat diekstrak atau dinilai")
@@ -59,10 +59,12 @@ def extract_pages_from_pdf(content: bytes) -> list[dict[str, Any]]:
         pages: list[dict[str, Any]] = []
         for i, page in enumerate(reader.pages):
             text = page.extract_text() or ""
-            pages.append({
-                "page": i + 1,
-                "text": text.strip(),
-            })
+            pages.append(
+                {
+                    "page": i + 1,
+                    "text": text.strip(),
+                }
+            )
         return pages
     except (InvalidFormatError, EmptyExtractedTextError):
         raise
@@ -92,7 +94,9 @@ def check_zip_package(content: bytes, kind: str) -> None:
     total = sum(i.file_size for i in infos)
     packed = sum(i.compress_size for i in infos) or 1
     if total > MAX_UNZIPPED_BYTES or total / packed > MAX_COMPRESSION_RATIO and total > 10 * 1024 * 1024:
-        raise InvalidFormatError(f"Isi file {kind} terlalu besar setelah diekstrak. Simpan ulang dokumen lalu unggah lagi.")
+        raise InvalidFormatError(
+            f"Isi file {kind} terlalu besar setelah diekstrak. Simpan ulang dokumen lalu unggah lagi."
+        )
 
 
 def extract_text_from_docx(content: bytes) -> str:
@@ -114,7 +118,7 @@ def extract_text_from_docx(content: bytes) -> str:
                 row_texts = [cell.text.strip() for cell in row.cells if cell.text.strip()]
                 if row_texts:
                     paragraphs.append(" | ".join(row_texts))
-        
+
         extracted = "\n\n".join(paragraphs).strip()
         if not extracted:
             raise EmptyExtractedTextError("Dokumen DOCX tidak memuat teks yang dapat diekstrak atau dinilai")
@@ -134,6 +138,7 @@ def extract_text_from_pptx(content: bytes) -> str:
 
     try:
         import pptx
+
         prs = pptx.Presentation(io.BytesIO(content))
         slides_text: list[str] = []
         for i, slide in enumerate(prs.slides):
@@ -182,4 +187,3 @@ def extract_text_from_buffer(content: bytes, file_type: str) -> str:
         except UnicodeDecodeError:
             pass
         return extract_text_from_pdf(content)
-

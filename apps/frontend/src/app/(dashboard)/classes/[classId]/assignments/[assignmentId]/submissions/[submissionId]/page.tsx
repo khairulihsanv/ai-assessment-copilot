@@ -84,7 +84,8 @@ export default async function SubmissionReviewPage({ params }: SubmissionReviewP
       </div>
 
       <AIReviewPanel
-        key={activeVersion.id}
+        // A rubric the AI drafted during the first run arrives with the refresh: start over with it.
+        key={`${activeVersion.id}:${submission.assignment.rubric?.id ?? "no-rubric"}`}
         submissionId={submission.id}
         submissionVersionId={activeVersion.id}
         releasedGradeId={submission.releasedGradeId}
@@ -103,6 +104,7 @@ export default async function SubmissionReviewPage({ params }: SubmissionReviewP
         pageCount={activeVersion?.pageCount || activeVersion?.pages?.length || 0}
         pages={activeVersion?.pages || []}
         rubricCriteria={submission.assignment.rubric?.criteria}
+        rubricAIGenerated={Boolean(submission.assignment.rubric?.aiGenerated)}
         initialAIEvaluation={
           initialAIEvaluation
             ? {

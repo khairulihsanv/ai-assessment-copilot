@@ -41,11 +41,11 @@ def segment_pages(pages: list[dict[str, Any]]) -> dict[str, Any]:
     Returns {"segments": [...], "preamble": str, "issues": [...], "blankPages": [...]}.
     """
     issues: list[dict[str, Any]] = []
-    blank_pages = [
-        int(p["pageNumber"]) for p in pages if len((p.get("text") or "").strip()) < BLANK_PAGE_MIN_CHARS
-    ]
+    blank_pages = [int(p["pageNumber"]) for p in pages if len((p.get("text") or "").strip()) < BLANK_PAGE_MIN_CHARS]
     for n in blank_pages:
-        issues.append({"type": "blank_page", "page": n, "detail": f"Halaman {n} tampak kosong (tidak ada teks terbaca)."})
+        issues.append(
+            {"type": "blank_page", "page": n, "detail": f"Halaman {n} tampak kosong (tidak ada teks terbaca)."}
+        )
 
     segments: list[Segment] = []
     preamble: list[str] = []
@@ -70,7 +70,9 @@ def segment_pages(pages: list[dict[str, Any]]) -> dict[str, Any]:
                 letter = (numbered.group(2) or "").lower()
                 # first question, a continuation of the sequence, or a "2a." sub-question of the current number;
                 # anything else is a list item inside an answer
-                starts_sequence = (not seen_numbers and n == 1) or (seen_numbers and expected <= n <= expected + MAX_JUMP)
+                starts_sequence = (not seen_numbers and n == 1) or (
+                    seen_numbers and expected <= n <= expected + MAX_JUMP
+                )
                 if starts_sequence or (letter and seen_numbers and n == seen_numbers[-1]):
                     number, sub, rest = n, letter, numbered.group(3)
             elif lettered and current is not None:
@@ -82,15 +84,23 @@ def segment_pages(pages: list[dict[str, Any]]) -> dict[str, Any]:
                 if number in seen_numbers:
                     if sub == "":
                         issues.append(
-                            {"type": "duplicate_number", "number": number, "page": page_no,
-                             "detail": f"Nomor {number} muncul lebih dari sekali."}
+                            {
+                                "type": "duplicate_number",
+                                "number": number,
+                                "page": page_no,
+                                "detail": f"Nomor {number} muncul lebih dari sekali.",
+                            }
                         )
                 else:
                     if seen_numbers and number > expected:
                         missing = ", ".join(str(m) for m in range(expected, number))
                         issues.append(
-                            {"type": "missing_number", "number": expected, "page": page_no,
-                             "detail": f"Nomor {missing} tidak ditemukan sebelum nomor {number}. Periksa apakah tertulis di kertas."}
+                            {
+                                "type": "missing_number",
+                                "number": expected,
+                                "page": page_no,
+                                "detail": f"Nomor {missing} tidak ditemukan sebelum nomor {number}. Periksa apakah tertulis di kertas.",
+                            }
                         )
                     seen_numbers.append(number)
                 last_sub = sub
@@ -110,20 +120,33 @@ def segment_pages(pages: list[dict[str, Any]]) -> dict[str, Any]:
         seg.text = seg.text.strip()
     # "Soal 1" followed only by "a." / "b." parts: the parent has no answer of its own, so it is not an empty answer.
     segments = [
-        seg for i, seg in enumerate(segments)
-        if not (not seg.text and not seg.sub and i + 1 < len(segments)
-                and segments[i + 1].number == seg.number and segments[i + 1].sub)
+        seg
+        for i, seg in enumerate(segments)
+        if not (
+            not seg.text
+            and not seg.sub
+            and i + 1 < len(segments)
+            and segments[i + 1].number == seg.number
+            and segments[i + 1].sub
+        )
     ]
     for seg in segments:
         if not seg.text:
             issues.append(
-                {"type": "empty_answer", "label": seg.label, "detail": f"Jawaban nomor {seg.label} kosong atau tidak terbaca."}
+                {
+                    "type": "empty_answer",
+                    "label": seg.label,
+                    "detail": f"Jawaban nomor {seg.label} kosong atau tidak terbaca.",
+                }
             )
     if preamble and segments:
         text = "\n".join(preamble).strip()
         if text:
             issues.append(
-                {"type": "text_before_first_number", "detail": "Ada teks sebelum nomor pertama (mungkin identitas atau judul)."}
+                {
+                    "type": "text_before_first_number",
+                    "detail": "Ada teks sebelum nomor pertama (mungkin identitas atau judul).",
+                }
             )
 
     return {
@@ -142,7 +165,7 @@ _REF_SPLIT = re.compile(r"[,;\s]+")
 
 
 def parse_refs(raw: str | None) -> list[str]:
-    """"1, 2a; 3" -> ["1", "2a", "3"]. Anything that is not a question label is ignored."""
+    """ "1, 2a; 3" -> ["1", "2a", "3"]. Anything that is not a question label is ignored."""
     if not raw:
         return []
     refs = []

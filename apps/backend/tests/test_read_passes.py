@@ -15,7 +15,13 @@ ANSWER = (
     "Bentuk normal kedua menghapus ketergantungan parsial pada kunci komposit."
 )
 CRITERIA = [
-    {"id": "crit-konsep", "label": "Pemahaman konsep", "description": "Tujuan normalisasi", "maxScore": 10.0, "weight": 30.0},
+    {
+        "id": "crit-konsep",
+        "label": "Pemahaman konsep",
+        "description": "Tujuan normalisasi",
+        "maxScore": 10.0,
+        "weight": 30.0,
+    },
     {"id": "crit-2nf", "label": "Bentuk normal", "description": "Penerapan 2NF", "maxScore": 10.0, "weight": 70.0},
 ]
 LONG_FILLER = "\n\n".join(
@@ -158,7 +164,9 @@ async def test_reading_passes_wait_for_the_groq_token_window(monkeypatch, small_
 async def test_single_pass_setting_keeps_the_old_behaviour(monkeypatch, small_budget):
     monkeypatch.setattr(settings, "LLM_MAX_READ_PASSES", 1)
     prompts: list[str] = []
-    monkeypatch.setattr(llm_client, "chat_json", _llm(prompts, first={"crit-konsep": (8, None), "crit-2nf": (6, None)}, later={}))
+    monkeypatch.setattr(
+        llm_client, "chat_json", _llm(prompts, first={"crit-konsep": (8, None), "crit-2nf": (6, None)}, later={})
+    )
 
     result = await evaluate_submission("Esai", "x", 100.0, CRITERIA, LONG_ANSWER)
 

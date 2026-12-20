@@ -97,7 +97,10 @@ async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Global unhandled error: {exc}", exc_info=exc)
     return JSONResponse(
         status_code=500,
-        content={"error": "Terjadi kesalahan internal server.", "detail": str(exc) if settings.ENVIRONMENT != "production" else None},
+        content={
+            "error": "Terjadi kesalahan internal server.",
+            "detail": str(exc) if settings.ENVIRONMENT != "production" else None,
+        },
     )
 
 

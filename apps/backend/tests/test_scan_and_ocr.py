@@ -13,7 +13,9 @@ from app.security.tokens import create_access_token
 from app.services.ocr_service import ocr_service
 
 
-def create_test_image_bytes(text: str = "TUGAS ALGORITMA DAN PEMROGRAMAN", width: int = 800, height: int = 400) -> bytes:
+def create_test_image_bytes(
+    text: str = "TUGAS ALGORITMA DAN PEMROGRAMAN", width: int = 800, height: int = 400
+) -> bytes:
     """Create a high-contrast synthetic image containing printed text for real OCR."""
     img = Image.new("RGB", (width, height), color=(255, 255, 255))
     draw = ImageDraw.Draw(img)
@@ -122,7 +124,9 @@ def scan_test_env(db_session):
         "mhs_a": mhs_a,
         "mhs_b": mhs_b,
         "dosen_token": create_access_token({"sub": dosen.id, "email": dosen.email, "role": dosen.role.value}),
-        "other_dosen_token": create_access_token({"sub": other_dosen.id, "email": other_dosen.email, "role": other_dosen.role.value}),
+        "other_dosen_token": create_access_token(
+            {"sub": other_dosen.id, "email": other_dosen.email, "role": other_dosen.role.value}
+        ),
         "mhs_a_token": create_access_token({"sub": mhs_a.id, "email": mhs_a.email, "role": mhs_a.role.value}),
         "mhs_b_token": create_access_token({"sub": mhs_b.id, "email": mhs_b.email, "role": mhs_b.role.value}),
     }
@@ -409,8 +413,15 @@ def test_max_page_limit_enforced(client, scan_test_env, monkeypatch):
 
 
 def _rapid(confidence: float, text: str = "teks rapidocr", status: str = "SUCCESS") -> dict:
-    return {"status": status, "text": text, "lines": [], "confidence": confidence,
-            "width": 800, "height": 400, "error": None}
+    return {
+        "status": status,
+        "text": text,
+        "lines": [],
+        "confidence": confidence,
+        "width": 800,
+        "height": 400,
+        "error": None,
+    }
 
 
 @pytest.mark.asyncio
@@ -723,20 +734,30 @@ def test_submit_stores_signed_ocr_facts_and_ignores_forged_ones(client, scan_tes
     base = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions"
     auth = {"Authorization": f"Bearer {env['mhs_a_token']}"}
     preview = client.post(
-        f"{base}/ocr-scan", headers=auth, data={"pageNumber": "1"},
+        f"{base}/ocr-scan",
+        headers=auth,
+        data={"pageNumber": "1"},
         files=[("files", ("hal.jpg", create_test_image_bytes("Lembar satu"), "image/jpeg"))],
     )
     page = preview.json()["pages"][0]
     original = page["extractedText"]
     edited = original + " tambahan koreksi mahasiswa yang cukup panjang sekali"
     res = client.post(
-        base, headers=auth,
+        base,
+        headers=auth,
         data={
             "isScanSubmission": "true",
-            "pages_meta": json.dumps([{
-                "pageNumber": 1, "extractedText": original, "confirmedText": edited, "status": "SUCCESS",
-                "ocrMeta": page["ocrMeta"],
-            }]),
+            "pages_meta": json.dumps(
+                [
+                    {
+                        "pageNumber": 1,
+                        "extractedText": original,
+                        "confirmedText": edited,
+                        "status": "SUCCESS",
+                        "ocrMeta": page["ocrMeta"],
+                    }
+                ]
+            ),
             "page_ref_1": page["pageRef"],
         },
     )
@@ -751,18 +772,28 @@ def test_submit_without_or_with_forged_meta_stores_unknown(client, scan_test_env
     base = f"/classes/{env['class'].id}/assignments/{env['asg_scan'].id}/submissions"
     auth = {"Authorization": f"Bearer {env['mhs_a_token']}"}
     preview = client.post(
-        f"{base}/ocr-scan", headers=auth, data={"pageNumber": "1"},
+        f"{base}/ocr-scan",
+        headers=auth,
+        data={"pageNumber": "1"},
         files=[("files", ("hal.jpg", create_test_image_bytes("Lembar satu"), "image/jpeg"))],
     )
     page = preview.json()["pages"][0]
     res = client.post(
-        base, headers=auth,
+        base,
+        headers=auth,
         data={
             "isScanSubmission": "true",
-            "pages_meta": json.dumps([{
-                "pageNumber": 1, "extractedText": page["extractedText"], "confirmedText": "jawaban",
-                "status": "SUCCESS", "ocrMeta": "e30=.forged",
-            }]),
+            "pages_meta": json.dumps(
+                [
+                    {
+                        "pageNumber": 1,
+                        "extractedText": page["extractedText"],
+                        "confirmedText": "jawaban",
+                        "status": "SUCCESS",
+                        "ocrMeta": "e30=.forged",
+                    }
+                ]
+            ),
             "page_ref_1": page["pageRef"],
         },
     )
@@ -786,11 +817,15 @@ def test_rubric_question_refs_are_optional_and_normalised(client, scan_test_env)
     env = scan_test_env
     auth = {"Authorization": f"Bearer {env['dosen_token']}"}
     res = client.post(
-        f"/classes/{env['class'].id}/rubrics", headers=auth,
-        json={"title": "Rubrik nomor soal", "criteria": [
-            {"label": "A", "maxScore": 50, "weight": 50, "questionRefs": " 1 ,2a;;x "},
-            {"label": "B", "maxScore": 50, "weight": 50},
-        ]},
+        f"/classes/{env['class'].id}/rubrics",
+        headers=auth,
+        json={
+            "title": "Rubrik nomor soal",
+            "criteria": [
+                {"label": "A", "maxScore": 50, "weight": 50, "questionRefs": " 1 ,2a;;x "},
+                {"label": "B", "maxScore": 50, "weight": 50},
+            ],
+        },
     )
     assert res.status_code in (200, 201), res.text
     got = client.get(f"/classes/{env['class'].id}/rubrics/{res.json()['id']}", headers=auth)

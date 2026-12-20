@@ -101,16 +101,20 @@ def test_token_for_nonexistent_database_user_rejected(client, db_session):
     existing = db_session.query(User).filter(User.id == fake_user_id).first()
     assert existing is None
 
-    token = create_access_token({
-        "sub": fake_user_id,
-        "name": "Hacker Attacker",
-        "email": "hacker@evil.com",
-        "role": "DOSEN",
-    })
+    token = create_access_token(
+        {
+            "sub": fake_user_id,
+            "name": "Hacker Attacker",
+            "email": "hacker@evil.com",
+            "role": "DOSEN",
+        }
+    )
 
     res = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert res.status_code == status.HTTP_401_UNAUTHORIZED
-    assert "tidak ditemukan" in res.json().get("detail", "").lower() or "revoked" in res.json().get("detail", "").lower()
+    assert (
+        "tidak ditemukan" in res.json().get("detail", "").lower() or "revoked" in res.json().get("detail", "").lower()
+    )
 
 
 def test_demo_password_bypass_eliminated():

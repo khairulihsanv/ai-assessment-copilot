@@ -34,9 +34,7 @@ class LLMResult:
     content: dict[str, Any]
     provider: str
     model: str
-    usage: dict[str, int] = field(
-        default_factory=lambda: {"promptTokens": 0, "completionTokens": 0, "totalTokens": 0}
-    )
+    usage: dict[str, int] = field(default_factory=lambda: {"promptTokens": 0, "completionTokens": 0, "totalTokens": 0})
     raw: Any = None
 
 
@@ -79,7 +77,11 @@ def status_error(provider: str, res: httpx.Response) -> LLMUnavailableError:
     retry_after = retry_after_seconds(res) if code == 429 else None
     lowered = body.lower()
     too_large = code == 413 or (
-        code == 400 and any(s in lowered for s in ("context_length", "context length", "too large", "reduce the length", "maximum context"))
+        code == 400
+        and any(
+            s in lowered
+            for s in ("context_length", "context length", "too large", "reduce the length", "maximum context")
+        )
     )
     if code == 429:
         if retry_after is not None and retry_after > RATE_LIMIT_MAX_WAIT_SECONDS:

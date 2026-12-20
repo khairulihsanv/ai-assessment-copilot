@@ -3,7 +3,7 @@
 > **Belum diverifikasi ke dokumentasi resmi hari ini.** Sandbox kerja memblokir akses ke situs Groq, Google, dan Ollama
 > (percobaan `curl` mengembalikan kode 000), jadi ketersediaan, batas laju, dan harga model di bawah **tidak** dicek langsung.
 > Status: **NOT TESTED / BLOCKED**. Angka dan nama berasal dari konfigurasi bawaan repo dan laporan benchmark internal
-> (`docs/ollama_benchmark_report.md`). Sebelum memakai, cek halaman model dan harga resmi setiap provider. Model yang sudah
+> (`docs/archive/ollama_benchmark_report.md`). Sebelum memakai, cek halaman model dan harga resmi setiap provider. Model yang sudah
 > dipensiunkan akan menghasilkan pesan "model tidak tersedia", bukan skor palsu; ganti dari halaman `/admin/ai`.
 
 ## Draf penilaian (GRADING): JSON terstruktur

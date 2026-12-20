@@ -18,9 +18,7 @@ TOKENS = (TOKEN_NAME, TOKEN_EMAIL, TOKEN_NIM, TOKEN_PHONE)
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # "NIM: K3519001", "NIP 1987...", "No. Induk: ..." — the label is kept, the value masked.
-_LABELED_ID_RE = re.compile(
-    r"(?i)\b(NIM|NIP|NPM|NRP|No\.?\s*Induk)(\s*[:.=\-]?\s*)([A-Za-z0-9./-]{4,25})"
-)
+_LABELED_ID_RE = re.compile(r"(?i)\b(NIM|NIP|NPM|NRP|No\.?\s*Induk)(\s*[:.=\-]?\s*)([A-Za-z0-9./-]{4,25})")
 # Indonesian mobile numbers: +62 / 62 / 0 followed by 8xx, optional separators.
 _PHONE_RE = re.compile(r"(?<![\w+])(?:\+62|62|0)\s?8\d{1,2}(?:[\s.-]?\d{2,4}){2,3}(?!\w)")
 # Letter-prefixed ids (K3519001, M0521045) are masked anywhere, except currency ("Rp15000000").
@@ -62,9 +60,7 @@ def anonymize_text(text: str, student_names: Iterable[str | None] = (), offset: 
     masked = _PHONE_RE.sub(TOKEN_PHONE, masked)
     masked = _PREFIXED_ID_RE.sub(TOKEN_NIM, masked)
     # Earlier substitutions shift offsets a little; that is fine for a 400-character window.
-    masked = _BARE_NUMBER_RE.sub(
-        lambda m: TOKEN_NIM if offset + m.start() < HEADER_CHARS else m.group(0), masked
-    )
+    masked = _BARE_NUMBER_RE.sub(lambda m: TOKEN_NIM if offset + m.start() < HEADER_CHARS else m.group(0), masked)
 
     for variant in _name_variants(student_names):
         pattern = re.compile(rf"(?<![\w\[]){re.escape(variant)}(?![\w\]])", re.IGNORECASE)

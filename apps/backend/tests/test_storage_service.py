@@ -35,7 +35,9 @@ class FakeS3Client:
         self.objects.pop((Bucket, Key), None)
 
 
-@pytest.mark.parametrize("make", [lambda tmp: StorageService(str(tmp)), lambda tmp: S3Storage(FakeS3Client(), "bkt", "dexa")])
+@pytest.mark.parametrize(
+    "make", [lambda tmp: StorageService(str(tmp)), lambda tmp: S3Storage(FakeS3Client(), "bkt", "dexa")]
+)
 def test_both_storages_save_read_and_delete(tmp_path, make):
     store = make(tmp_path)
     key = store.save_sync("Laporan Akhir.PDF", b"isi berkas")

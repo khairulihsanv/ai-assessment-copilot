@@ -425,7 +425,9 @@ async def test_vision_call_uses_saved_model_and_records_usage(db_session, monkey
         )
 
     real = httpx.AsyncClient
-    monkeypatch.setattr(vision_ocr.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(
+        vision_ocr.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    )
     buf = io.BytesIO()
     Image.new("RGB", (40, 40), "white").save(buf, format="PNG")
     out = await vision_ocr.transcribe(buf.getvalue())
@@ -467,7 +469,9 @@ async def test_usage_is_recorded_per_call_and_summarised_with_cost(client, admin
     assert (row["calls"], row["failedCalls"], row["promptTokens"], row["completionTokens"]) == (2, 0, 20, 8)
     assert row["model"] == "model-env" and row["estimatedCost"] is None  # no tariff entered yet
 
-    client.put("/admin/ai/settings/GRADING", headers=admin, json={"input_cost_per_mtok": 1.0, "output_cost_per_mtok": 2.0})
+    client.put(
+        "/admin/ai/settings/GRADING", headers=admin, json={"input_cost_per_mtok": 1.0, "output_cost_per_mtok": 2.0}
+    )
     row = next(r for r in client.get("/admin/ai/usage", headers=admin).json()["rows"] if r["useCase"] == "GRADING")
     assert row["estimatedCost"] == round(20 / 1e6 * 1.0 + 8 / 1e6 * 2.0, 4)
 
@@ -477,8 +481,12 @@ def test_usage_outside_the_window_is_not_counted(client, admin, db_session):
 
     from app.models.models import utc_now
 
-    db_session.add(AIUsage(use_case="GRADING", provider="ollama", model="lama", created_at=utc_now() - timedelta(days=31)))
-    db_session.add(AIUsage(use_case="GRADING", provider="ollama", model="baru", created_at=utc_now() - timedelta(days=2)))
+    db_session.add(
+        AIUsage(use_case="GRADING", provider="ollama", model="lama", created_at=utc_now() - timedelta(days=31))
+    )
+    db_session.add(
+        AIUsage(use_case="GRADING", provider="ollama", model="baru", created_at=utc_now() - timedelta(days=2))
+    )
     db_session.commit()
     rows = client.get("/admin/ai/usage?days=30", headers=admin).json()["rows"]
     assert [r["model"] for r in rows] == ["baru"]

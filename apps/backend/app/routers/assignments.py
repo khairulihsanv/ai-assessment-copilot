@@ -128,9 +128,7 @@ def list_assignments(
 
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_privileged = is_dosen or is_assistant
@@ -169,36 +167,40 @@ def list_assignments(
             grades_data = []
             for g in s.grades:
                 if is_privileged or g.status == "RELEASED":
-                    grades_data.append({
-                        "id": g.id,
-                        "status": g.status,
-                        "finalScore": g.finalScore,
-                        "finalFeedback": g.finalFeedback,
-                        "isAIAssisted": g.isAIAssisted,
-                        "createdAt": g.createdAt.isoformat() if g.createdAt else None,
-                    })
+                    grades_data.append(
+                        {
+                            "id": g.id,
+                            "status": g.status,
+                            "finalScore": g.finalScore,
+                            "finalFeedback": g.finalFeedback,
+                            "isAIAssisted": g.isAIAssisted,
+                            "createdAt": g.createdAt.isoformat() if g.createdAt else None,
+                        }
+                    )
 
             released_grade = next((g for g in grades_data if g["id"] == s.releasedGradeId), None)
 
-            subs_data.append({
-                "id": s.id,
-                "assignmentId": s.assignmentId,
-                "userId": s.mahasiswaId,
-                "activeVersionId": s.activeVersionId,
-                "releasedGradeId": s.releasedGradeId,
-                "createdAt": s.createdAt.isoformat() if s.createdAt else None,
-                "grades": grades_data,
-                "released": released_grade,
-                "versions": [
-                    {
-                        "id": v.id,
-                        "versionNumber": v.versionNumber,
-                        "type": v.type.value if hasattr(v.type, "value") else str(v.type),
-                        "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
-                    }
-                    for v in s.versions
-                ],
-            })
+            subs_data.append(
+                {
+                    "id": s.id,
+                    "assignmentId": s.assignmentId,
+                    "userId": s.mahasiswaId,
+                    "activeVersionId": s.activeVersionId,
+                    "releasedGradeId": s.releasedGradeId,
+                    "createdAt": s.createdAt.isoformat() if s.createdAt else None,
+                    "grades": grades_data,
+                    "released": released_grade,
+                    "versions": [
+                        {
+                            "id": v.id,
+                            "versionNumber": v.versionNumber,
+                            "type": v.type.value if hasattr(v.type, "value") else str(v.type),
+                            "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
+                        }
+                        for v in s.versions
+                    ],
+                }
+            )
 
         # Rubric criteria with public/private filtering
         rubric_data = None
@@ -219,22 +221,26 @@ def list_assignments(
                 ],
             }
 
-        result.append({
-            "id": a.id,
-            "title": a.title,
-            "instructions": a.instructions,
-            "submissionType": a.submissionType.value if hasattr(a.submissionType, "value") else str(a.submissionType),
-            "dueDate": a.dueDate.isoformat() if a.dueDate else None,
-            "maxScore": a.maxScore,
-            "allowLateSubmission": a.allowLateSubmission,
-            "status": a.status.value if hasattr(a.status, "value") else str(a.status),
-            "createdAt": a.createdAt.isoformat() if a.createdAt else None,
-            "classId": a.classId,
-            "rubricId": a.rubricId,
-            "rubric": rubric_data,
-            "submissions": subs_data,
-            "_count": {"submissions": len(subs)},
-        })
+        result.append(
+            {
+                "id": a.id,
+                "title": a.title,
+                "instructions": a.instructions,
+                "submissionType": a.submissionType.value
+                if hasattr(a.submissionType, "value")
+                else str(a.submissionType),
+                "dueDate": a.dueDate.isoformat() if a.dueDate else None,
+                "maxScore": a.maxScore,
+                "allowLateSubmission": a.allowLateSubmission,
+                "status": a.status.value if hasattr(a.status, "value") else str(a.status),
+                "createdAt": a.createdAt.isoformat() if a.createdAt else None,
+                "classId": a.classId,
+                "rubricId": a.rubricId,
+                "rubric": rubric_data,
+                "submissions": subs_data,
+                "_count": {"submissions": len(subs)},
+            }
+        )
 
     return result
 
@@ -258,11 +264,7 @@ def create_assignment(
 
     rubric_id = req.rubricId
     if rubric_id:
-        rubric = (
-            db.query(Rubric)
-            .filter(Rubric.id == rubric_id, Rubric.classId == class_id)
-            .first()
-        )
+        rubric = db.query(Rubric).filter(Rubric.id == rubric_id, Rubric.classId == class_id).first()
         if not rubric:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -290,7 +292,9 @@ def create_assignment(
         "id": new_assign.id,
         "title": new_assign.title,
         "instructions": new_assign.instructions,
-        "submissionType": new_assign.submissionType.value if hasattr(new_assign.submissionType, "value") else str(new_assign.submissionType),
+        "submissionType": new_assign.submissionType.value
+        if hasattr(new_assign.submissionType, "value")
+        else str(new_assign.submissionType),
         "dueDate": new_assign.dueDate.isoformat() if new_assign.dueDate else None,
         "maxScore": new_assign.maxScore,
         "allowLateSubmission": new_assign.allowLateSubmission,
@@ -314,9 +318,7 @@ def get_assignment_detail(
 
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     is_privileged = is_dosen or is_assistant
@@ -346,64 +348,70 @@ def get_assignment_detail(
         grades_data = []
         for g in s.grades:
             if is_privileged or g.status == "RELEASED":
-                grades_data.append({
-                    "id": g.id,
-                    "status": g.status,
-                    "finalScore": g.finalScore,
-                    "finalFeedback": g.finalFeedback,
-                    "isAIAssisted": g.isAIAssisted,
-                    "createdAt": g.createdAt.isoformat() if g.createdAt else None,
-                })
+                grades_data.append(
+                    {
+                        "id": g.id,
+                        "status": g.status,
+                        "finalScore": g.finalScore,
+                        "finalFeedback": g.finalFeedback,
+                        "isAIAssisted": g.isAIAssisted,
+                        "createdAt": g.createdAt.isoformat() if g.createdAt else None,
+                    }
+                )
 
         released_grade = next((g for g in grades_data if g["id"] == s.releasedGradeId), None)
 
         evals_data = []
         if is_privileged:
             for ev in s.evaluations:
-                evals_data.append({
-                    "id": ev.id,
-                    "versionId": ev.versionId,
-                    # No rawModelOutput: nothing shows it, and it was most of this response.
-                    "perCriterionScore": ev.perCriterionScore,
-                    "suggestedTotalScore": ev.suggestedTotalScore,
-                    "suggestedFeedback": ev.suggestedFeedback,
-                    "tokenUsage": ev.tokenUsage,
-                    "status": ev.status,
-                    "createdAt": ev.createdAt.isoformat() if ev.createdAt else None,
-                })
+                evals_data.append(
+                    {
+                        "id": ev.id,
+                        "versionId": ev.versionId,
+                        # No rawModelOutput: nothing shows it, and it was most of this response.
+                        "perCriterionScore": ev.perCriterionScore,
+                        "suggestedTotalScore": ev.suggestedTotalScore,
+                        "suggestedFeedback": ev.suggestedFeedback,
+                        "tokenUsage": ev.tokenUsage,
+                        "status": ev.status,
+                        "createdAt": ev.createdAt.isoformat() if ev.createdAt else None,
+                    }
+                )
 
-        subs_data.append({
-            "id": s.id,
-            "assignmentId": s.assignmentId,
-            "userId": s.mahasiswaId,
-            "user": {
-                "id": s.user.id,
-                "name": s.user.name,
-                "email": s.user.email,
-            }
-            if s.user
-            else None,
-            "activeVersionId": s.activeVersionId,
-            "releasedGradeId": s.releasedGradeId,
-            "createdAt": s.createdAt.isoformat() if s.createdAt else None,
-            "grades": grades_data,
-            "released": released_grade,
-            "evaluations": evals_data,
-            "versions": [
-                {
-                    "id": v.id,
-                    "versionNumber": v.versionNumber,
-                    "type": v.type.value if hasattr(v.type, "value") else str(v.type),
-                    "fileUrl": v.fileUrl,
-                    "fileName": v.fileName,
-                    # A student needs their own text to edit it; the lecturer's list never shows it
-                    # (the review page loads it), and it was most of this response.
-                    **({} if is_privileged else {"content": v.content}),
-                    "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
+        subs_data.append(
+            {
+                "id": s.id,
+                "assignmentId": s.assignmentId,
+                "userId": s.mahasiswaId,
+                "user": {
+                    "id": s.user.id,
+                    "name": s.user.name,
+                    "email": s.user.email,
                 }
-                for v in s.versions
-            ],
-        })
+                if s.user
+                else None,
+                "activeVersionId": s.activeVersionId,
+                "releasedGradeId": s.releasedGradeId,
+                "createdAt": s.createdAt.isoformat() if s.createdAt else None,
+                "grades": grades_data,
+                "released": released_grade,
+                "evaluations": evals_data,
+                "versions": [
+                    {
+                        "id": v.id,
+                        "versionNumber": v.versionNumber,
+                        "type": v.type.value if hasattr(v.type, "value") else str(v.type),
+                        "fileUrl": v.fileUrl,
+                        "fileName": v.fileName,
+                        # A student needs their own text to edit it; the lecturer's list never shows it
+                        # (the review page loads it), and it was most of this response.
+                        **({} if is_privileged else {"content": v.content}),
+                        "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
+                    }
+                    for v in s.versions
+                ],
+            }
+        )
 
     rubric_data = None
     if a.rubric:
@@ -460,7 +468,9 @@ def get_assignment_detail(
                     if e.user
                     else None,
                 }
-                for e in db.query(Enrollment).options(selectinload(Enrollment.user)).filter(Enrollment.classId == cls.id)
+                for e in db.query(Enrollment)
+                .options(selectinload(Enrollment.user))
+                .filter(Enrollment.classId == cls.id)
             ],
         },
         "rubric": rubric_data,
@@ -476,9 +486,7 @@ def get_assignment_result(
     db: Session = Depends(get_db),
 ):
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     if not enrollment:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
@@ -502,14 +510,16 @@ def get_assignment_result(
     public_criteria = []
     if submission.assignment.rubric:
         for cr in submission.assignment.rubric.criteria:
-            public_criteria.append({
-                "id": cr.id,
-                "label": cr.label,
-                "description": cr.description,
-                "maxScore": cr.maxScore,
-                "weight": cr.weight,
-                "rubricId": cr.rubricId,
-            })
+            public_criteria.append(
+                {
+                    "id": cr.id,
+                    "label": cr.label,
+                    "description": cr.description,
+                    "maxScore": cr.maxScore,
+                    "weight": cr.weight,
+                    "rubricId": cr.rubricId,
+                }
+            )
 
     return {
         "submission": {
@@ -527,7 +537,9 @@ def get_assignment_result(
                 "class": {
                     "id": submission.assignment.class_.id,
                     "name": submission.assignment.class_.name,
-                    "dosen": {"name": submission.assignment.class_.dosen.name if submission.assignment.class_.dosen else ""},
+                    "dosen": {
+                        "name": submission.assignment.class_.dosen.name if submission.assignment.class_.dosen else ""
+                    },
                 },
                 "rubric": {
                     "id": submission.assignment.rubric.id if submission.assignment.rubric else None,
@@ -574,20 +586,12 @@ def update_assignment(
     if not cls or cls.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
     if req.rubricId:
-        rubric = (
-            db.query(Rubric)
-            .filter(Rubric.id == req.rubricId, Rubric.classId == class_id)
-            .first()
-        )
+        rubric = db.query(Rubric).filter(Rubric.id == req.rubricId, Rubric.classId == class_id).first()
         if not rubric:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -617,7 +621,9 @@ def update_assignment(
         "id": assignment.id,
         "title": assignment.title,
         "instructions": assignment.instructions,
-        "submissionType": assignment.submissionType.value if hasattr(assignment.submissionType, "value") else str(assignment.submissionType),
+        "submissionType": assignment.submissionType.value
+        if hasattr(assignment.submissionType, "value")
+        else str(assignment.submissionType),
         "dueDate": assignment.dueDate.isoformat() if assignment.dueDate else None,
         "maxScore": assignment.maxScore,
         "allowLateSubmission": assignment.allowLateSubmission,
@@ -641,11 +647,7 @@ def delete_assignment(
     if not cls or cls.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
@@ -655,7 +657,11 @@ def delete_assignment(
     return {"success": True, "message": "Tugas berhasil dihapus"}
 
 
-@assignments_router.post("/classes/{class_id}/assignments/{assignment_id}/reference-documents", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(rate_limit("reference-upload", max_requests=30, window_seconds=600))])
+@assignments_router.post(
+    "/classes/{class_id}/assignments/{assignment_id}/reference-documents",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("reference-upload", max_requests=30, window_seconds=600))],
+)
 async def upload_reference_document(
     class_id: str,
     assignment_id: str,
@@ -672,19 +678,13 @@ async def upload_reference_document(
 
     is_dosen = cls.dosenId == current_user.id
     enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id)
-        .first()
+        db.query(Enrollment).filter(Enrollment.classId == class_id, Enrollment.mahasiswaId == current_user.id).first()
     )
     is_assistant = enrollment and enrollment.role == ClassRole.ASSISTANT
     if not is_dosen and not is_assistant:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
@@ -698,11 +698,7 @@ async def upload_reference_document(
     source_enum = SourceType.ANSWER_KEY if sourceType == "ANSWER_KEY" else SourceType.MATERIAL
 
     # Find or create Document
-    doc = (
-        db.query(Document)
-        .filter(Document.assignmentId == assignment_id, Document.sourceType == source_enum)
-        .first()
-    )
+    doc = db.query(Document).filter(Document.assignmentId == assignment_id, Document.sourceType == source_enum).first()
     if not doc:
         doc = Document(
             assignmentId=assignment_id,
@@ -737,6 +733,7 @@ async def upload_reference_document(
 
     # Queue background parsing
     from app.database import SessionLocal
+
     background_tasks.add_task(process_document_version_background, SessionLocal, version.id)
 
     return {
@@ -748,7 +745,9 @@ async def upload_reference_document(
     }
 
 
-@assignments_router.post("/classes/{class_id}/assignments/{assignment_id}/reference-sets", status_code=status.HTTP_201_CREATED)
+@assignments_router.post(
+    "/classes/{class_id}/assignments/{assignment_id}/reference-sets", status_code=status.HTTP_201_CREATED
+)
 def create_reference_set(
     class_id: str,
     assignment_id: str,
@@ -763,11 +762,7 @@ def create_reference_set(
     if not cls or cls.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    assignment = (
-        db.query(Assignment)
-        .filter(Assignment.id == assignment_id, Assignment.classId == class_id)
-        .first()
-    )
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id, Assignment.classId == class_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
@@ -863,29 +858,33 @@ def _lecturer_overview(db: Session, user: User) -> dict[str, Any]:
         assigns_data = []
         for a in c.assignments:
             sub_count = db.query(Submission).filter(Submission.assignmentId == a.id).count()
-            assigns_data.append({
-                "id": a.id,
-                "title": a.title,
-                "instructions": a.instructions,
-                "dueDate": _iso(a.dueDate),
-                "maxScore": a.maxScore,
-                "status": _enum_text(a.status),
-                "classId": a.classId,
-                "rubricId": a.rubricId,
-                "createdAt": _iso(a.createdAt),
-                "rubric": _assignment_rubric(a),
-                "_count": {"submissions": sub_count},
-            })
-        classes_data.append({
-            "id": c.id,
-            "name": c.name,
-            "subject": c.subject,
-            "assignments": assigns_data,
-            "_count": {
-                "enrollments": len(c.enrollments),
-                "assignments": len(c.assignments),
-            },
-        })
+            assigns_data.append(
+                {
+                    "id": a.id,
+                    "title": a.title,
+                    "instructions": a.instructions,
+                    "dueDate": _iso(a.dueDate),
+                    "maxScore": a.maxScore,
+                    "status": _enum_text(a.status),
+                    "classId": a.classId,
+                    "rubricId": a.rubricId,
+                    "createdAt": _iso(a.createdAt),
+                    "rubric": _assignment_rubric(a),
+                    "_count": {"submissions": sub_count},
+                }
+            )
+        classes_data.append(
+            {
+                "id": c.id,
+                "name": c.name,
+                "subject": c.subject,
+                "assignments": assigns_data,
+                "_count": {
+                    "enrollments": len(c.enrollments),
+                    "assignments": len(c.assignments),
+                },
+            }
+        )
 
     rubrics_data = [
         {
@@ -949,35 +948,37 @@ def _student_overview(db: Session, user: User) -> dict[str, Any]:
             if a.status != AssignmentStatus.PUBLISHED:
                 continue
             sub = (
-                db.query(Submission)
-                .filter(Submission.assignmentId == a.id, Submission.mahasiswaId == user.id)
-                .first()
+                db.query(Submission).filter(Submission.assignmentId == a.id, Submission.mahasiswaId == user.id).first()
             )
-            assigns_data.append({
-                "id": a.id,
-                "title": a.title,
-                "dueDate": _iso(a.dueDate),
-                "maxScore": a.maxScore,
-                "status": _enum_text(a.status),
-                "classId": a.classId,
-                "rubric": _assignment_rubric(a),
-                "submissions": [_student_submission(sub)] if sub else [],
-            })
+            assigns_data.append(
+                {
+                    "id": a.id,
+                    "title": a.title,
+                    "dueDate": _iso(a.dueDate),
+                    "maxScore": a.maxScore,
+                    "status": _enum_text(a.status),
+                    "classId": a.classId,
+                    "rubric": _assignment_rubric(a),
+                    "submissions": [_student_submission(sub)] if sub else [],
+                }
+            )
 
-        enrollments_data.append({
-            "id": e.id,
-            "role": _enum_text(e.role),
-            "classId": e.classId,
-            "userId": e.mahasiswaId,
-            "joinedAt": _iso(e.joinedAt),
-            "class": {
-                "id": c.id,
-                "name": c.name,
-                "subject": c.subject,
-                "enrollmentKey": "",
-                "assignments": assigns_data,
-            },
-        })
+        enrollments_data.append(
+            {
+                "id": e.id,
+                "role": _enum_text(e.role),
+                "classId": e.classId,
+                "userId": e.mahasiswaId,
+                "joinedAt": _iso(e.joinedAt),
+                "class": {
+                    "id": c.id,
+                    "name": c.name,
+                    "subject": c.subject,
+                    "enrollmentKey": "",
+                    "assignments": assigns_data,
+                },
+            }
+        )
     return {"role": "MAHASISWA", "enrollments": enrollments_data}
 
 

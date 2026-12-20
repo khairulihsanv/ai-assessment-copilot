@@ -38,7 +38,29 @@ CLASSES = 3
 STUDENTS_PER_CLASS = 80
 TASKS_PER_CLASS = 2
 SUBMIT_RATE = 0.46  # ~220 submissions out of 480 (student, task) pairs
-WORDS = ["normalisasi", "tabel", "relasi", "kunci", "primer", "ketergantungan", "fungsional", "redundansi", "anomali", "query", "indeks", "transaksi", "konsistensi", "denormalisasi", "skema", "atribut", "entitas", "basis", "data", "contoh", "kesimpulan"]
+WORDS = [
+    "normalisasi",
+    "tabel",
+    "relasi",
+    "kunci",
+    "primer",
+    "ketergantungan",
+    "fungsional",
+    "redundansi",
+    "anomali",
+    "query",
+    "indeks",
+    "transaksi",
+    "konsistensi",
+    "denormalisasi",
+    "skema",
+    "atribut",
+    "entitas",
+    "basis",
+    "data",
+    "contoh",
+    "kesimpulan",
+]
 
 
 def _answer(rng: random.Random) -> str:
@@ -58,25 +80,36 @@ def main() -> None:
 
     now = datetime.now(UTC)
     student_hash = hash_password("PerfMhs@123")
-    dosen = User(name="Dosen Perf", email="dosen.perf@example.com", passwordHash=hash_password("PerfDosen@123"), role=Role.DOSEN)
+    dosen = User(
+        name="Dosen Perf", email="dosen.perf@example.com", passwordHash=hash_password("PerfDosen@123"), role=Role.DOSEN
+    )
     db.add(dosen)
     db.flush()
 
     submissions = 0
     for c in range(CLASSES):
-        cls = Class(name=f"Basis Data {chr(65 + c)}", subject="Basis Data", enrollmentKey=f"PERF{c:04d}", dosenId=dosen.id)
+        cls = Class(
+            name=f"Basis Data {chr(65 + c)}", subject="Basis Data", enrollmentKey=f"PERF{c:04d}", dosenId=dosen.id
+        )
         db.add(cls)
         db.flush()
         rubric = Rubric(title=f"Rubrik Esai {c + 1}", classId=cls.id, createdById=dosen.id)
         db.add(rubric)
         db.flush()
         criteria = [
-            RubricCriterion(label=f"Kriteria {k + 1}", maxScore=10.0, weight=w, position=k, rubricId=rubric.id, answerKey="kunci")
+            RubricCriterion(
+                label=f"Kriteria {k + 1}", maxScore=10.0, weight=w, position=k, rubricId=rubric.id, answerKey="kunci"
+            )
             for k, w in enumerate((30.0, 40.0, 30.0))
         ]
         db.add_all(criteria)
         students = [
-            User(name=f"Mahasiswa {c}-{i:03d}", email=f"mhs.perf.{c}.{i}@example.com", passwordHash=student_hash, role=Role.MAHASISWA)
+            User(
+                name=f"Mahasiswa {c}-{i:03d}",
+                email=f"mhs.perf.{c}.{i}@example.com",
+                passwordHash=student_hash,
+                role=Role.MAHASISWA,
+            )
             for i in range(STUDENTS_PER_CLASS)
         ]
         db.add_all(students)
@@ -103,7 +136,13 @@ def main() -> None:
                 db.flush()
                 versions = []
                 for v in range(rng.choice((1, 1, 1, 2))):
-                    ver = SubmissionVersion(submissionId=sub.id, versionNumber=v + 1, type=SubmissionType.TEXT, content=_answer(rng), submittedAt=submitted + timedelta(minutes=30 * v))
+                    ver = SubmissionVersion(
+                        submissionId=sub.id,
+                        versionNumber=v + 1,
+                        type=SubmissionType.TEXT,
+                        content=_answer(rng),
+                        submittedAt=submitted + timedelta(minutes=30 * v),
+                    )
                     db.add(ver)
                     versions.append(ver)
                 db.flush()
@@ -111,7 +150,16 @@ def main() -> None:
                 submissions += 1
                 roll = rng.random()
                 if roll < 0.7:  # AI draft exists
-                    per = [{"criterionId": cr.id, "score": rng.randint(4, 10), "confidence": "medium", "reasoning": "r", "feedback": "f"} for cr in criteria]
+                    per = [
+                        {
+                            "criterionId": cr.id,
+                            "score": rng.randint(4, 10),
+                            "confidence": "medium",
+                            "reasoning": "r",
+                            "feedback": "f",
+                        }
+                        for cr in criteria
+                    ]
                     run = EvaluationRun(
                         submissionId=sub.id,
                         versionId=versions[-1].id,
@@ -125,7 +173,12 @@ def main() -> None:
                     db.flush()
                     if roll < 0.35:  # released by the lecturer
                         final = [
-                            {"criterionId": p["criterionId"], "aiScore": p["score"], "finalScore": p["score"], "decision": "accepted"}
+                            {
+                                "criterionId": p["criterionId"],
+                                "aiScore": p["score"],
+                                "finalScore": p["score"],
+                                "decision": "accepted",
+                            }
                             for p in per
                         ]
                         grade = GradeRevision(
@@ -144,7 +197,9 @@ def main() -> None:
                         db.flush()
                         sub.releasedGradeId = grade.id
     db.commit()
-    print(f"Selesai: {CLASSES} kelas, {CLASSES * STUDENTS_PER_CLASS} mahasiswa, {CLASSES * TASKS_PER_CLASS} tugas, {submissions} submission.")
+    print(
+        f"Selesai: {CLASSES} kelas, {CLASSES * STUDENTS_PER_CLASS} mahasiswa, {CLASSES * TASKS_PER_CLASS} tugas, {submissions} submission."
+    )
 
 
 if __name__ == "__main__":

@@ -80,7 +80,10 @@ def reset_settings(
     return {"changed": sorted(changes), "useCases": ai_admin.describe(db)}
 
 
-@admin_ai_router.post("/settings/{use_case}/test", dependencies=[Depends(rate_limit("ai-connection-test", max_requests=20, window_seconds=600))])
+@admin_ai_router.post(
+    "/settings/{use_case}/test",
+    dependencies=[Depends(rate_limit("ai-connection-test", max_requests=20, window_seconds=600))],
+)
 async def test_connection(use_case: str, _admin: User = Depends(require_admin)) -> dict[str, Any]:
     return await ai_admin.test_connection(_use_case(use_case))
 

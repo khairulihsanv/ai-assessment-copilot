@@ -172,19 +172,23 @@ def get_analytics(
             p
             for s in subs
             for g in s.grades
-            if g.id == s.releasedGradeId and g.status == "RELEASED" and (p := _pct(g.finalScore, a.maxScore)) is not None
+            if g.id == s.releasedGradeId
+            and g.status == "RELEASED"
+            and (p := _pct(g.finalScore, a.maxScore)) is not None
         ]
-        per_assignment.append({
-            "id": a.id,
-            "title": a.title,
-            "className": class_names.get(a.classId, ""),
-            "classId": a.classId,
-            "submissions": len(subs),
-            "evaluated": sum(1 for s in subs if s.evaluations),
-            "graded": len(fin_pcts),
-            "averageAI": _avg(ai_pcts),
-            "averageFinal": _avg(fin_pcts),
-        })
+        per_assignment.append(
+            {
+                "id": a.id,
+                "title": a.title,
+                "className": class_names.get(a.classId, ""),
+                "classId": a.classId,
+                "submissions": len(subs),
+                "evaluated": sum(1 for s in subs if s.evaluations),
+                "graded": len(fin_pcts),
+                "averageAI": _avg(ai_pcts),
+                "averageFinal": _avg(fin_pcts),
+            }
+        )
 
     return {
         "classesCount": len(classes),

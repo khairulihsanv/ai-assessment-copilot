@@ -60,7 +60,9 @@ def _gray_for_analysis(img: Image.Image) -> Any:
     gray = ImageOps.exif_transpose(img).convert("L")
     scale = ANALYSIS_SIDE / max(gray.size)
     if scale < 1:
-        gray = gray.resize((max(1, int(gray.width * scale)), max(1, int(gray.height * scale))), Image.Resampling.BILINEAR)
+        gray = gray.resize(
+            (max(1, int(gray.width * scale)), max(1, int(gray.height * scale))), Image.Resampling.BILINEAR
+        )
     return np.asarray(gray, dtype=np.uint8)
 
 
@@ -154,7 +156,9 @@ def deskew(img: Image.Image, max_degrees: float = 15.0) -> tuple[Image.Image, fl
     angle = estimate_skew_degrees(img)
     if abs(angle) < 0.5 or abs(angle) > max_degrees:
         return img, 0.0
-    rotated = img.convert("RGB").rotate(angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=(255, 255, 255))
+    rotated = img.convert("RGB").rotate(
+        angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=(255, 255, 255)
+    )
     return rotated, angle
 
 

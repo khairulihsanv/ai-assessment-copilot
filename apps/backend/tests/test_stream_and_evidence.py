@@ -383,11 +383,7 @@ def test_document_indexing_failure_recovery_and_retry(client, setup_eval_env, db
     assert "Layanan Ollama offline" in ver.errorMessage
 
     # Verify no embeddings were created during failure
-    failed_embeddings = (
-        db_session.query(ChunkEmbedding)
-        .filter(ChunkEmbedding.documentVersionId == ver.id)
-        .all()
-    )
+    failed_embeddings = db_session.query(ChunkEmbedding).filter(ChunkEmbedding.documentVersionId == ver.id).all()
     assert len(failed_embeddings) == 0
 
     # 3. Verify lecturer ownership check: Mahasiswa cannot retry/approve
@@ -422,19 +418,10 @@ def test_document_indexing_failure_recovery_and_retry(client, setup_eval_env, db
     assert ver.approvedById == dosen.id
 
     # Verify chunk and embedding count: NO duplicates
-    chunks = (
-        db_session.query(DocumentChunk)
-        .filter(DocumentChunk.documentVersionId == ver.id)
-        .all()
-    )
-    embeddings = (
-        db_session.query(ChunkEmbedding)
-        .filter(ChunkEmbedding.documentVersionId == ver.id)
-        .all()
-    )
+    chunks = db_session.query(DocumentChunk).filter(DocumentChunk.documentVersionId == ver.id).all()
+    embeddings = db_session.query(ChunkEmbedding).filter(ChunkEmbedding.documentVersionId == ver.id).all()
     assert len(chunks) == retry_data["chunksIndexed"]
     assert len(embeddings) == len(chunks)  # Exactly 1 embedding per chunk, no duplicate rows
     assert all(e.dimension == 768 for e in embeddings)
     assert all(e.state == "READY" for e in embeddings)
     assert all(e.model == "test-recovered-mock-v1" for e in embeddings)
-

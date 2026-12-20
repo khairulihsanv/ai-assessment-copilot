@@ -10,7 +10,8 @@ from app.services.report_cleaner import (
 )
 
 BODY = "\n\n".join(
-    f"Paragraf {i}: Normalisasi bertujuan mengurangi redundansi data dan anomali pembaruan pada tabel." for i in range(80)
+    f"Paragraf {i}: Normalisasi bertujuan mengurangi redundansi data dan anomali pembaruan pada tabel."
+    for i in range(80)
 )
 
 
@@ -21,7 +22,9 @@ def report(cover: bool = True, preface: bool = True, toc: bool = True, bib: bool
     if preface:
         parts.append("KATA PENGANTAR\nPuji syukur atas selesainya laporan ini.\n")
     if toc:
-        parts.append("DAFTAR ISI\nBAB I PENDAHULUAN ........ 1\nBAB II DASAR TEORI ........ 3\nDAFTAR PUSTAKA ........ 9\n")
+        parts.append(
+            "DAFTAR ISI\nBAB I PENDAHULUAN ........ 1\nBAB II DASAR TEORI ........ 3\nDAFTAR PUSTAKA ........ 9\n"
+        )
     parts.append("BAB I PENDAHULUAN\n" + BODY)
     if bib:
         parts.append("\nDAFTAR PUSTAKA\nDate, C. J. (2004). An Introduction to Database Systems.\n")
@@ -71,7 +74,9 @@ def test_never_skips_most_of_the_answer():
 
 
 def test_running_headers_and_page_numbers_are_stripped_from_prompt_text():
-    text = "\n".join(f"Laporan Praktikum Basis Data\nisi halaman {i} cukup panjang untuk laporan.\n{i}" for i in range(60))
+    text = "\n".join(
+        f"Laporan Praktikum Basis Data\nisi halaman {i} cukup panjang untuk laporan.\n{i}" for i in range(60)
+    )
     noise = repeated_lines(text)
     assert "Laporan Praktikum Basis Data" in noise
     cleaned = strip_noise_lines("Laporan Praktikum Basis Data\nisi halaman 3 cukup panjang.\n3", noise)

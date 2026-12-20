@@ -174,6 +174,8 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedPanels, setExpandedPanels] = useState<Record<number, boolean>>({});
+  const [draftInstructions, setDraftInstructions] = useState("");
+  const [drafting, setDrafting] = useState(false);
 
   const totalWeight = criteria.reduce((sum, c) => sum + (Number(c.weight) || 0), 0);
   const isWeightValid = Math.abs(totalWeight - 100) < 0.01;
@@ -241,6 +243,40 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
           material: c.material || "",
         })),
       ]);
+    }
+  };
+
+  const draftWithAI = async () => {
+    const instructions = draftInstructions.trim();
+    if (!instructions) {
+      setError("Tulis instruksi tugas dulu agar AI tahu apa yang dinilai.");
+      return;
+    }
+    if (!confirm("Kriteria saat ini akan diganti dengan usulan AI. Lanjutkan?")) return;
+    setDrafting(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/classes/${classId}/rubrics/draft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim() || "Tugas", instructions }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(getErrorMessage(data, "AI tidak dapat menyusun rubrik"));
+      const proposed = (data.criteria ?? []) as Array<{
+        label: string;
+        description: string;
+        maxScore: number;
+        weight: number;
+      }>;
+      setCriteria(
+        proposed.map((c) => ({ ...c, id: crypto.randomUUID(), answerKey: "", material: "" })),
+      );
+      if (!title.trim()) setTitle("Rubrik usulan AI");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI tidak dapat menyusun rubrik");
+    } finally {
+      setDrafting(false);
     }
   };
 
@@ -399,6 +435,42 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
           </p>
         </div>
       </div>
+
+      {/* Draft the criteria with AI */}
+      <details className="rounded-lg border border-border p-4">
+        <summary className="cursor-pointer text-xs font-semibold text-foreground">
+          Susun kriteria dengan AI
+        </summary>
+        <div className="mt-3 space-y-2">
+          <Label htmlFor="draftInstructions" className="text-xs text-muted-foreground">
+            Tempel instruksi tugas. AI mengusulkan 3–5 kriteria beserta bobotnya; Anda tetap bisa
+            mengubah semuanya sebelum menyimpan. Untuk hasil yang lebih konsisten, lengkapi kunci
+            jawaban setiap kriteria.
+          </Label>
+          <textarea
+            id="draftInstructions"
+            rows={4}
+            value={draftInstructions}
+            onChange={(e) => setDraftInstructions(e.target.value)}
+            disabled={drafting || loading}
+            className="w-full rounded-lg border border-input bg-card px-3 py-2 text-xs"
+            placeholder="cth. Jelaskan tujuan normalisasi basis data dan terapkan bentuk normal kedua pada tabel berikut…"
+          />
+          <button
+            type="button"
+            onClick={draftWithAI}
+            disabled={drafting || loading}
+            className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+          >
+            {drafting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {drafting ? "AI menyusun kriteria…" : "Susun kriteria"}
+          </button>
+        </div>
+      </details>
 
       {error && (
         <div className="p-3.5 text-xs rounded-lg bg-danger-bg border border-danger-border text-danger-fg font-medium flex items-center gap-2">

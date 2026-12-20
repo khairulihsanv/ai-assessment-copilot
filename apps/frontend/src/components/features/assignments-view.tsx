@@ -752,9 +752,7 @@ export function AssignmentsView({
                   onChange={(e) => setSelectedRubricId(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-md bg-muted/40 border border-border text-xs font-sans text-foreground focus:outline-none focus:border-primary"
                 >
-                  <option value="">
-                    Tanpa Rubrik (Evaluasi AI memerlukan rubrik sebelum dijalankan)
-                  </option>
+                  <option value="">Tanpa rubrik (AI menyusun draf rubrik saat menilai)</option>
                   {rubrics.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.title} ({r.criteria?.length || 0} kriteria)
@@ -762,8 +760,7 @@ export function AssignmentsView({
                   ))}
                 </select>
                 <p className="text-[10px] text-muted-foreground mt-1">
-                  Tugas dapat disimpan tanpa rubrik, namun evaluasi AI memerlukan rubrik dengan
-                  kriteria penilaian.
+                  Opsional. Agar hasil AI lebih konsisten, isi kunci jawaban dan rubrik.
                 </p>
               </div>
 

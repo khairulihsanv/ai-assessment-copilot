@@ -1,6 +1,8 @@
-# Lint Python backend. Dijalankan di CI: `ruff check app tests scripts`.
+# Lint dan format Python backend. Dijalankan di CI: `ruff check .` dan `ruff format --check .`.
 target-version = "py312"
 line-length = 120
+# Migrasi Alembic dibuat generator dan tidak diubah setelah dirilis.
+extend-exclude = ["alembic/versions"]
 
 [lint]
 select = ["E", "F", "B", "I", "UP", "SIM"]

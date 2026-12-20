@@ -26,29 +26,31 @@ def get_student_grades(
     grades = []
     for g in candidates:
         if g.id == g.submission.releasedGradeId:
-            grades.append({
-                "id": g.id,
-                "finalScore": g.finalScore,
-                "finalFeedback": g.finalFeedback,
-                "status": g.status,
-                "createdAt": g.createdAt.isoformat() if g.createdAt else None,
-                "submissionId": g.submissionId,
-                "submission": {
-                    "id": g.submission.id,
-                    "releasedGradeId": g.submission.releasedGradeId,
-                    "assignment": {
-                        "id": g.submission.assignment.id,
-                        "title": g.submission.assignment.title,
-                        "maxScore": g.submission.assignment.maxScore,
-                        "class": {
-                            "id": g.submission.assignment.class_.id,
-                            "name": g.submission.assignment.class_.name,
-                            "subject": g.submission.assignment.class_.subject,
+            grades.append(
+                {
+                    "id": g.id,
+                    "finalScore": g.finalScore,
+                    "finalFeedback": g.finalFeedback,
+                    "status": g.status,
+                    "createdAt": g.createdAt.isoformat() if g.createdAt else None,
+                    "submissionId": g.submissionId,
+                    "submission": {
+                        "id": g.submission.id,
+                        "releasedGradeId": g.submission.releasedGradeId,
+                        "assignment": {
+                            "id": g.submission.assignment.id,
+                            "title": g.submission.assignment.title,
+                            "maxScore": g.submission.assignment.maxScore,
+                            "class": {
+                                "id": g.submission.assignment.class_.id,
+                                "name": g.submission.assignment.class_.name,
+                                "subject": g.submission.assignment.class_.subject,
+                            },
                         },
                     },
-                },
-                "gradedBy": {"name": g.graded_by.name if g.graded_by else ""},
-            })
+                    "gradedBy": {"name": g.graded_by.name if g.graded_by else ""},
+                }
+            )
 
     return grades
 
@@ -105,41 +107,43 @@ def get_grading_hub(
 
         has_draft = any(e.versionId == s.activeVersionId for e in s.evaluations)
 
-        rows.append({
-            "id": s.id,
-            "assignmentId": s.assignmentId,
-            "activeVersionId": s.activeVersionId,
-            "releasedGradeId": s.releasedGradeId,
-            "createdAt": s.createdAt.isoformat() if s.createdAt else None,
-            "user": {
-                "id": s.user.id,
-                "name": s.user.name,
-                "email": s.user.email,
-            }
-            if s.user
-            else None,
-            "assignment": {
-                "id": s.assignment.id,
-                "title": s.assignment.title,
-                "maxScore": s.assignment.maxScore,
-                "classId": s.assignment.classId,
-                "class": {
-                    "name": s.assignment.class_.name,
-                    "subject": s.assignment.class_.subject,
-                },
-                "rubric": {"title": s.assignment.rubric.title} if s.assignment.rubric else None,
-            },
-            "released": released,
-            "hasDraft": has_draft,
-            "versions": [
-                {
-                    "id": v.id,
-                    "versionNumber": v.versionNumber,
-                    "type": v.type.value if hasattr(v.type, "value") else str(v.type),
-                    "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
+        rows.append(
+            {
+                "id": s.id,
+                "assignmentId": s.assignmentId,
+                "activeVersionId": s.activeVersionId,
+                "releasedGradeId": s.releasedGradeId,
+                "createdAt": s.createdAt.isoformat() if s.createdAt else None,
+                "user": {
+                    "id": s.user.id,
+                    "name": s.user.name,
+                    "email": s.user.email,
                 }
-                for v in s.versions
-            ],
-        })
+                if s.user
+                else None,
+                "assignment": {
+                    "id": s.assignment.id,
+                    "title": s.assignment.title,
+                    "maxScore": s.assignment.maxScore,
+                    "classId": s.assignment.classId,
+                    "class": {
+                        "name": s.assignment.class_.name,
+                        "subject": s.assignment.class_.subject,
+                    },
+                    "rubric": {"title": s.assignment.rubric.title} if s.assignment.rubric else None,
+                },
+                "released": released,
+                "hasDraft": has_draft,
+                "versions": [
+                    {
+                        "id": v.id,
+                        "versionNumber": v.versionNumber,
+                        "type": v.type.value if hasattr(v.type, "value") else str(v.type),
+                        "submittedAt": v.submittedAt.isoformat() if v.submittedAt else None,
+                    }
+                    for v in s.versions
+                ],
+            }
+        )
 
     return rows

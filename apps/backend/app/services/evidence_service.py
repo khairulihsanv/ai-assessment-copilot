@@ -236,12 +236,14 @@ async def retrieve_evidence(
                 score = 0.7 * cos + 0.3 * norm_bm25[p_idx]
             else:
                 score = norm_bm25[p_idx]
-            ranked.append({
-                "passageId": passage.id,
-                "score": round(score, 4),
-                "cosine": round(cos, 4),
-                "bm25": round(norm_bm25[p_idx], 4),
-            })
+            ranked.append(
+                {
+                    "passageId": passage.id,
+                    "score": round(score, 4),
+                    "cosine": round(cos, 4),
+                    "bm25": round(norm_bm25[p_idx], 4),
+                }
+            )
         ranked.sort(key=lambda r: (-float(r["score"]), int(str(r["passageId"])[1:])))
         result["byCriterion"][criterion["id"]] = ranked[: max(1, k)]
 

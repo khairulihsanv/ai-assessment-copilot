@@ -73,6 +73,7 @@ class OCRService:
         if self._engine is None:
             logger.info("Initializing RapidOCR engine...")
             from rapidocr_onnxruntime import RapidOCR
+
             self._engine = RapidOCR()
             logger.info("RapidOCR engine ready.")
         return self._engine
@@ -104,7 +105,9 @@ class OCRService:
 
         w, h = img.size
         if w < MIN_IMAGE_DIMENSION or h < MIN_IMAGE_DIMENSION:
-            raise ImageDimensionError(f"Dimensi gambar terlalu kecil ({w}x{h} piksel). Minimal {MIN_IMAGE_DIMENSION}x{MIN_IMAGE_DIMENSION}.")
+            raise ImageDimensionError(
+                f"Dimensi gambar terlalu kecil ({w}x{h} piksel). Minimal {MIN_IMAGE_DIMENSION}x{MIN_IMAGE_DIMENSION}."
+            )
 
         # Auto-downscale if exceeds MAX_IMAGE_DIMENSION to preserve memory and aspect ratio
         if w > MAX_IMAGE_DIMENSION or h > MAX_IMAGE_DIMENSION:
@@ -171,11 +174,13 @@ class OCRService:
                 line_text = str(item[1]).strip()
                 score = float(item[2]) if len(item) >= 3 else 0.8
                 if line_text:
-                    extracted_lines.append({
-                        "text": line_text,
-                        "score": round(score, 3),
-                        "box": item[0] if len(item) >= 1 else [],
-                    })
+                    extracted_lines.append(
+                        {
+                            "text": line_text,
+                            "score": round(score, 3),
+                            "box": item[0] if len(item) >= 1 else [],
+                        }
+                    )
                     confidences.append(score)
 
         if not extracted_lines:
@@ -247,47 +252,53 @@ class OCRService:
 
             # If native text is significant (more than 25 chars or multiple words)
             if len(native_text) >= 20 and len(native_text.split()) >= 3:
-                pages_result.append({
-                    "pageNumber": page_num,
-                    "source": "PDF_TEXT_PAGE",
-                    "ocrStatus": "SUCCESS",
-                    "extractedText": native_text,
-                    "confirmedText": native_text,
-                    "confidence": 1.0,
-                    "imageBytes": rendered_image_bytes,
-                    "width": w,
-                    "height": h,
-                    "error": None,
-                })
+                pages_result.append(
+                    {
+                        "pageNumber": page_num,
+                        "source": "PDF_TEXT_PAGE",
+                        "ocrStatus": "SUCCESS",
+                        "extractedText": native_text,
+                        "confirmedText": native_text,
+                        "confidence": 1.0,
+                        "imageBytes": rendered_image_bytes,
+                        "width": w,
+                        "height": h,
+                        "error": None,
+                    }
+                )
             else:
                 # Page has no sufficient text layer -> run OCR on rendered image
                 if rendered_image_bytes:
                     ocr_res = self.ocr_image_bytes(rendered_image_bytes, f"pdf_page_{page_num}.jpg")
-                    pages_result.append({
-                        "pageNumber": page_num,
-                        "source": "PDF_IMAGE_PAGE",
-                        "ocrStatus": ocr_res["status"],
-                        "extractedText": ocr_res["text"],
-                        "confirmedText": ocr_res["text"],
-                        "confidence": ocr_res["confidence"],
-                        "imageBytes": rendered_image_bytes,
-                        "width": ocr_res["width"],
-                        "height": ocr_res["height"],
-                        "error": ocr_res["error"],
-                    })
+                    pages_result.append(
+                        {
+                            "pageNumber": page_num,
+                            "source": "PDF_IMAGE_PAGE",
+                            "ocrStatus": ocr_res["status"],
+                            "extractedText": ocr_res["text"],
+                            "confirmedText": ocr_res["text"],
+                            "confidence": ocr_res["confidence"],
+                            "imageBytes": rendered_image_bytes,
+                            "width": ocr_res["width"],
+                            "height": ocr_res["height"],
+                            "error": ocr_res["error"],
+                        }
+                    )
                 else:
-                    pages_result.append({
-                        "pageNumber": page_num,
-                        "source": "PDF_IMAGE_PAGE",
-                        "ocrStatus": "FAILED",
-                        "extractedText": "",
-                        "confirmedText": "",
-                        "confidence": 0.0,
-                        "imageBytes": b"",
-                        "width": 0,
-                        "height": 0,
-                        "error": "Gagal merender halaman PDF untuk OCR.",
-                    })
+                    pages_result.append(
+                        {
+                            "pageNumber": page_num,
+                            "source": "PDF_IMAGE_PAGE",
+                            "ocrStatus": "FAILED",
+                            "extractedText": "",
+                            "confirmedText": "",
+                            "confidence": 0.0,
+                            "imageBytes": b"",
+                            "width": 0,
+                            "height": 0,
+                            "error": "Gagal merender halaman PDF untuk OCR.",
+                        }
+                    )
 
         return pages_result
 

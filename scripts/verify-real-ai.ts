@@ -29,10 +29,10 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
-import { PrismaClient } from "@prisma/client";
 import { config as dotenvConfig } from "dotenv";
 import * as jwt from "jsonwebtoken";
 import { requireTestDatabaseUrl } from "../apps/frontend/src/server/config/database-url.js";
+import { createRows, deleteRows, selectRows } from "./test-fixtures.js";
 
 interface ProviderAudit {
   ollamaOnline: boolean;
@@ -259,6 +259,77 @@ async function auditRealAiProviders(): Promise<ProviderAudit> {
  * Validates endpoint signatures, approval routes, and payload schemas against the isolated backend.
  * Explicitly disclaims being a real AI test.
  */
+interface VerificationFixtureSpec {
+  label: string;
+  className: string;
+  rubricTitle: string;
+  criterion: { label: string; answerKey: string; material: string };
+  assignmentTitle: string;
+  instructions: string;
+}
+
+/** A lecturer, an enrolled student, a class, a one-criterion rubric and a published assignment. */
+function seedVerificationFixtures(runId: string, spec: VerificationFixtureSpec) {
+  const ids = createRows([
+    {
+      ref: "dosen",
+      model: "User",
+      values: {
+        name: `Dosen ${spec.label} (${runId})`,
+        email: `dosen-${runId}@dexa.ac.id`,
+        passwordHash: "hash",
+        role: "DOSEN",
+      },
+    },
+    {
+      ref: "mhs",
+      model: "User",
+      values: {
+        name: `Mahasiswa ${spec.label} (${runId})`,
+        email: `mhs-${runId}@dexa.ac.id`,
+        passwordHash: "hash",
+        role: "MAHASISWA",
+      },
+    },
+    {
+      ref: "class",
+      model: "Class",
+      values: { name: spec.className, enrollmentKey: `KEY-${runId}`, dosenId: "$ref:dosen" },
+    },
+    {
+      model: "Enrollment",
+      values: { classId: "$ref:class", mahasiswaId: "$ref:mhs", role: "STUDENT" },
+    },
+    {
+      ref: "rubric",
+      model: "Rubric",
+      values: { title: spec.rubricTitle, classId: "$ref:class", createdById: "$ref:dosen" },
+    },
+    {
+      model: "RubricCriterion",
+      values: { rubricId: "$ref:rubric", maxScore: 100, weight: 100, ...spec.criterion },
+    },
+    {
+      ref: "assignment",
+      model: "Assignment",
+      values: {
+        title: spec.assignmentTitle,
+        instructions: spec.instructions,
+        dueDate: new Date(Date.now() + 86400000).toISOString(),
+        classId: "$ref:class",
+        rubricId: "$ref:rubric",
+        status: "PUBLISHED",
+      },
+    },
+  ]);
+  return { dosenId: ids.dosen, mhsId: ids.mhs, classId: ids.class, assignmentId: ids.assignment };
+}
+
+/** Deleting the run's users cascades to everything the run created, embeddings included. */
+function cleanupVerificationFixtures(userIds: string[]): void {
+  if (userIds.length > 0) deleteRows("User", { id: userIds });
+}
+
 async function runContractTest(testDbUrl: string, authSecret: string): Promise<void> {
   console.log("====================================================");
   console.log("             API CONTRACT TEST RUNNER               ");
@@ -272,13 +343,9 @@ async function runContractTest(testDbUrl: string, authSecret: string): Promise<v
   const backendUrl = `http://127.0.0.1:${backendPort}`;
   const pythonBin = process.platform === "win32" ? "python" : "python3";
   let backendProc: ChildProcess | null = null;
-  const prisma = new PrismaClient({ datasources: { db: { url: testDbUrl } } });
 
   const runId = `contract-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   const fixtureUserIds: string[] = [];
-  let classId = "";
-  let assignmentId = "";
-  let rubricId = "";
   let docVersionId = "";
   let submissionId = "";
 
@@ -320,73 +387,22 @@ async function runContractTest(testDbUrl: string, authSecret: string): Promise<v
       throw new Error(`Backend contract test instance failed to start on port ${backendPort}`);
     }
 
-    const dosen = await prisma.user.create({
-      data: {
-        name: `Dosen Contract (${runId})`,
-        email: `dosen-${runId}@dexa.ac.id`,
-        passwordHash: "hash",
-        role: "DOSEN",
+    const fixtures = seedVerificationFixtures(runId, {
+      label: "Contract",
+      className: `Kelas Contract ${runId}`,
+      rubricTitle: `Rubrik Contract ${runId}`,
+      criterion: {
+        label: "Pemahaman Algoritma",
+        answerKey: "Algoritma quicksort adalah algoritma berbasis divide and conquer.",
+        material: "Materi quicksort.",
       },
+      assignmentTitle: `Tugas Contract ${runId}`,
+      instructions: "Jelaskan quicksort.",
     });
-    fixtureUserIds.push(dosen.id);
+    fixtureUserIds.push(fixtures.dosenId, fixtures.mhsId);
 
-    const mhs = await prisma.user.create({
-      data: {
-        name: `Mahasiswa Contract (${runId})`,
-        email: `mhs-${runId}@dexa.ac.id`,
-        passwordHash: "hash",
-        role: "MAHASISWA",
-      },
-    });
-    fixtureUserIds.push(mhs.id);
-
-    const cls = await prisma.class.create({
-      data: {
-        name: `Kelas Contract ${runId}`,
-        enrollmentKey: `KEY-${runId}`,
-        dosenId: dosen.id,
-      },
-    });
-    classId = cls.id;
-
-    await prisma.enrollment.create({
-      data: { classId: cls.id, userId: mhs.id, role: "STUDENT" },
-    });
-
-    const rubric = await prisma.rubric.create({
-      data: {
-        title: `Rubrik Contract ${runId}`,
-        classId: cls.id,
-        createdById: dosen.id,
-        criteria: {
-          create: [
-            {
-              label: "Pemahaman Algoritma",
-              maxScore: 100,
-              weight: 100,
-              answerKey: "Algoritma quicksort adalah algoritma berbasis divide and conquer.",
-              material: "Materi quicksort.",
-            },
-          ],
-        },
-      },
-    });
-    rubricId = rubric.id;
-
-    const assignment = await prisma.assignment.create({
-      data: {
-        title: `Tugas Contract ${runId}`,
-        instructions: "Jelaskan quicksort.",
-        dueDate: new Date(Date.now() + 86400000),
-        classId: cls.id,
-        rubricId: rubric.id,
-        status: "PUBLISHED",
-      },
-    });
-    assignmentId = assignment.id;
-
-    const dosenToken = signToken(dosen.id, "DOSEN", authSecret);
-    const mhsToken = signToken(mhs.id, "MAHASISWA", authSecret);
+    const dosenToken = signToken(fixtures.dosenId, "DOSEN", authSecret);
+    const mhsToken = signToken(fixtures.mhsId, "MAHASISWA", authSecret);
 
     // 1. Upload valid PDF
     console.log("[Contract Test 1/5] Testing reference document upload (multipart PDF)...");
@@ -403,7 +419,7 @@ async function runContractTest(testDbUrl: string, authSecret: string): Promise<v
     ]);
 
     const uploadRes = await fetch(
-      `${backendUrl}/classes/${cls.id}/assignments/${assignment.id}/reference-documents`,
+      `${backendUrl}/classes/${fixtures.classId}/assignments/${fixtures.assignmentId}/reference-documents`,
       {
         method: "POST",
         headers: {
@@ -458,15 +474,21 @@ async function runContractTest(testDbUrl: string, authSecret: string): Promise<v
     console.log("  ✓ Approval endpoint returned status APPROVED.");
 
     // 4. Verify Database state: documentVersion is APPROVED, chunk_embeddings state is READY
-    const docVer = await prisma.documentVersion.findUnique({ where: { id: docVersionId } });
+    const [docVer] = selectRows<{ extractionStatus: string }>(
+      "DocumentVersion",
+      { id: docVersionId },
+      ["extractionStatus"],
+    );
     if (!docVer || docVer.extractionStatus !== "APPROVED") {
       throw new Error(
         `DocumentVersion extractionStatus is '${docVer?.extractionStatus}', expected 'APPROVED'.`,
       );
     }
-    const embs = await prisma.chunkEmbedding.findMany({
-      where: { documentVersionId: docVersionId },
-    });
+    const embs = selectRows<{ state: string }>(
+      "ChunkEmbedding",
+      { documentVersionId: docVersionId },
+      ["state"],
+    );
     for (const emb of embs) {
       if (emb.state !== "READY") {
         throw new Error(`Expected chunkEmbedding state to be READY, got '${emb.state}'.`);
@@ -479,7 +501,7 @@ async function runContractTest(testDbUrl: string, authSecret: string): Promise<v
     // 5. Test Submission and Grade Contracts
     console.log("[Contract Test 4/5] Testing submission creation (POST /submissions)...");
     const subRes = await fetch(
-      `${backendUrl}/classes/${cls.id}/assignments/${assignment.id}/submissions`,
+      `${backendUrl}/classes/${fixtures.classId}/assignments/${fixtures.assignmentId}/submissions`,
       {
         method: "POST",
         headers: {
@@ -603,34 +625,8 @@ async function runContractTest(testDbUrl: string, authSecret: string): Promise<v
       }
     }
     try {
-      if (docVersionId) {
-        await prisma.chunkEmbedding.deleteMany({ where: { documentVersionId: docVersionId } });
-        await prisma.documentChunk.deleteMany({ where: { documentVersionId: docVersionId } });
-        await prisma.documentVersion.deleteMany({ where: { id: docVersionId } });
-      }
-      if (assignmentId) {
-        await prisma.document.deleteMany({ where: { assignmentId } });
-        if (submissionId) {
-          await prisma.evaluationRun.deleteMany({ where: { submissionId } });
-          await prisma.gradeRevision.deleteMany({ where: { submissionId } });
-          await prisma.submissionVersion.deleteMany({ where: { submissionId } });
-          await prisma.submission.deleteMany({ where: { id: submissionId } });
-        }
-        await prisma.assignment.deleteMany({ where: { id: assignmentId } });
-      }
-      if (rubricId) {
-        await prisma.rubricCriterion.deleteMany({ where: { rubricId } });
-        await prisma.rubric.deleteMany({ where: { id: rubricId } });
-      }
-      if (classId) {
-        await prisma.enrollment.deleteMany({ where: { classId } });
-        await prisma.class.deleteMany({ where: { id: classId } });
-      }
-      if (fixtureUserIds.length > 0) {
-        await prisma.user.deleteMany({ where: { id: { in: fixtureUserIds } } });
-      }
+      cleanupVerificationFixtures(fixtureUserIds);
     } catch {}
-    await prisma.$disconnect();
   }
 }
 
@@ -646,6 +642,8 @@ export async function main() {
     process.env.TEST_DATABASE_URL ||
     "postgresql://postgres:password@127.0.0.1:5432/ai_assessment_test";
   const testDbUrl = requireTestDatabaseUrl(rawUrl);
+  // The fixture helpers read the database URL from the environment.
+  process.env.TEST_DATABASE_URL = testDbUrl;
   const authSecret =
     process.env.INTERNAL_API_SECRET ||
     process.env.SECRET_KEY ||
@@ -714,13 +712,9 @@ export async function main() {
 
   const pythonBin = process.platform === "win32" ? "python" : "python3";
   let backendProc: ChildProcess | null = null;
-  const prisma = new PrismaClient({ datasources: { db: { url: testDbUrl } } });
 
   const runId = `realai-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   const fixtureUserIds: string[] = [];
-  let classId = "";
-  let assignmentId = "";
-  let rubricId = "";
   let docVersionId = "";
   let submissionId = "";
 
@@ -781,81 +775,26 @@ export async function main() {
     }
     console.log(`[Setup] FastAPI backend healthy on port ${backendPort}.`);
 
-    // 4. Setup synthetic entities using the REAL Prisma schema
+    // 4. Setup synthetic entities through the backend's own models
     console.log("[Pipeline 1/6] Initializing synthetic test fixtures...");
-    const dosen = await prisma.user.create({
-      data: {
-        name: `Dosen Real AI (${runId})`,
-        email: `dosen-${runId}@dexa.ac.id`,
-        passwordHash: "hash",
-        role: "DOSEN",
+    const fixtures = seedVerificationFixtures(runId, {
+      label: "Real AI",
+      className: `Kelas AI Verification ${runId}`,
+      rubricTitle: `Rubrik Real AI ${runId}`,
+      criterion: {
+        label: "Pemahaman Kompleksitas Quicksort",
+        answerKey:
+          "Algoritma quicksort adalah algoritma pengurutan berbasis divide-and-conquer dengan kompleksitas waktu rata-rata O(n log n).",
+        material:
+          "Materi Kuliah Algoritma: Divide and conquer mempartisi array menjadi submasalah dan menyelesaikannya secara rekursif.",
       },
+      assignmentTitle: `Tugas Sintetis Algoritma ${runId}`,
+      instructions: "Jelaskan prinsip kerja dan kompleksitas algoritma quicksort.",
     });
-    fixtureUserIds.push(dosen.id);
+    fixtureUserIds.push(fixtures.dosenId, fixtures.mhsId);
 
-    const mhs = await prisma.user.create({
-      data: {
-        name: `Mahasiswa Real AI (${runId})`,
-        email: `mhs-${runId}@dexa.ac.id`,
-        passwordHash: "hash",
-        role: "MAHASISWA",
-      },
-    });
-    fixtureUserIds.push(mhs.id);
-
-    const cls = await prisma.class.create({
-      data: {
-        name: `Kelas AI Verification ${runId}`,
-        enrollmentKey: `KEY-${runId}`,
-        dosenId: dosen.id,
-      },
-    });
-    classId = cls.id;
-
-    await prisma.enrollment.create({
-      data: {
-        classId: cls.id,
-        userId: mhs.id,
-        role: "STUDENT",
-      },
-    });
-
-    const rubric = await prisma.rubric.create({
-      data: {
-        title: `Rubrik Real AI ${runId}`,
-        classId: cls.id,
-        createdById: dosen.id,
-        criteria: {
-          create: [
-            {
-              label: "Pemahaman Kompleksitas Quicksort",
-              maxScore: 100,
-              weight: 100,
-              answerKey:
-                "Algoritma quicksort adalah algoritma pengurutan berbasis divide-and-conquer dengan kompleksitas waktu rata-rata O(n log n).",
-              material:
-                "Materi Kuliah Algoritma: Divide and conquer mempartisi array menjadi submasalah dan menyelesaikannya secara rekursif.",
-            },
-          ],
-        },
-      },
-    });
-    rubricId = rubric.id;
-
-    const assignment = await prisma.assignment.create({
-      data: {
-        title: `Tugas Sintetis Algoritma ${runId}`,
-        instructions: "Jelaskan prinsip kerja dan kompleksitas algoritma quicksort.",
-        dueDate: new Date(Date.now() + 86400000),
-        classId: cls.id,
-        rubricId: rubric.id,
-        status: "PUBLISHED",
-      },
-    });
-    assignmentId = assignment.id;
-
-    const dosenToken = signToken(dosen.id, "DOSEN", authSecret);
-    const mhsToken = signToken(mhs.id, "MAHASISWA", authSecret);
+    const dosenToken = signToken(fixtures.dosenId, "DOSEN", authSecret);
+    const mhsToken = signToken(fixtures.mhsId, "MAHASISWA", authSecret);
 
     // 5. Upload synthetic reference document through FastAPI API using valid PDF format
     console.log(
@@ -879,7 +818,7 @@ export async function main() {
     ]);
 
     const uploadRes = await fetch(
-      `${backendUrl}/classes/${cls.id}/assignments/${assignment.id}/reference-documents`,
+      `${backendUrl}/classes/${fixtures.classId}/assignments/${fixtures.assignmentId}/reference-documents`,
       {
         method: "POST",
         headers: {
@@ -965,23 +904,30 @@ export async function main() {
 
     // 7. Verify chunk_embeddings in Database
     console.log("[Pipeline 4/6] Verifying chunk_embeddings in PostgreSQL pgvector...");
-    const docVer = await prisma.documentVersion.findUnique({
-      where: { id: docVersionId },
-    });
+    const [docVer] = selectRows<{ extractionStatus: string }>(
+      "DocumentVersion",
+      { id: docVersionId },
+      ["extractionStatus"],
+    );
     if (!docVer || docVer.extractionStatus !== "APPROVED") {
       throw new Error(
         `Assertion failed: DocumentVersion extractionStatus is '${docVer?.extractionStatus}', expected 'APPROVED'.`,
       );
     }
 
-    const chunks = await prisma.documentChunk.findMany({
-      where: { documentVersionId: docVersionId },
-      include: { embeddings: true },
-    });
+    const chunks = selectRows<{ id: string }>(
+      "DocumentChunk",
+      { documentVersionId: docVersionId },
+      ["id"],
+    );
     if (chunks.length === 0) {
       throw new Error("Assertion failed: No document chunks were created.");
     }
-    const storedEmbeddings = chunks.flatMap((c) => c.embeddings);
+    const storedEmbeddings = selectRows<{ dimension: number; model: string; state: string }>(
+      "ChunkEmbedding",
+      { chunkId: chunks.map((c) => c.id) },
+      ["dimension", "model", "state"],
+    );
     if (storedEmbeddings.length === 0) {
       throw new Error("Assertion failed: No chunk embeddings found in pgvector table.");
     }
@@ -1005,7 +951,7 @@ export async function main() {
     // 8. Submit student answer via API
     console.log("[Pipeline 5/6] Submitting synthetic student answer via API...");
     const subRes = await fetch(
-      `${backendUrl}/classes/${cls.id}/assignments/${assignment.id}/submissions`,
+      `${backendUrl}/classes/${fixtures.classId}/assignments/${fixtures.assignmentId}/submissions`,
       {
         method: "POST",
         headers: {
@@ -1144,36 +1090,9 @@ export async function main() {
 
     // Purge only run-specific fixtures (main DB remains completely untouched)
     try {
-      if (docVersionId) {
-        await prisma.chunkEmbedding.deleteMany({ where: { documentVersionId: docVersionId } });
-        await prisma.documentChunk.deleteMany({ where: { documentVersionId: docVersionId } });
-        await prisma.documentVersion.deleteMany({ where: { id: docVersionId } });
-      }
-      if (assignmentId) {
-        await prisma.document.deleteMany({ where: { assignmentId } });
-        if (submissionId) {
-          await prisma.evaluationRun.deleteMany({ where: { submissionId } });
-          await prisma.gradeRevision.deleteMany({ where: { submissionId } });
-          await prisma.submissionVersion.deleteMany({ where: { submissionId } });
-          await prisma.submission.deleteMany({ where: { id: submissionId } });
-        }
-        await prisma.assignment.deleteMany({ where: { id: assignmentId } });
-      }
-      if (rubricId) {
-        await prisma.rubricCriterion.deleteMany({ where: { rubricId } });
-        await prisma.rubric.deleteMany({ where: { id: rubricId } });
-      }
-      if (classId) {
-        await prisma.enrollment.deleteMany({ where: { classId } });
-        await prisma.class.deleteMany({ where: { id: classId } });
-      }
-      if (fixtureUserIds.length > 0) {
-        await prisma.user.deleteMany({ where: { id: { in: fixtureUserIds } } });
-      }
+      cleanupVerificationFixtures(fixtureUserIds);
     } catch (cleanupErr) {
       console.warn("[Teardown Warning] Fixture cleanup encountered an error:", cleanupErr);
-    } finally {
-      await prisma.$disconnect();
     }
   }
 }

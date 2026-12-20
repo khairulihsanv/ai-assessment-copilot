@@ -26,6 +26,7 @@ def _secure_cookie() -> bool:
     # The BFF sets the browser cookie itself; this one only matters for direct API clients.
     return settings.ENVIRONMENT == "production"
 
+
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 
 
@@ -65,13 +66,15 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
             detail="Email atau kata sandi tidak cocok. Silakan coba lagi.",
         )
 
-    token = create_access_token({
-        "sub": user.id,
-        "email": user.email,
-        "name": user.name,
-        "role": user.role.value if hasattr(user.role, "value") else str(user.role),
-        "tv": user.tokenVersion or 0,
-    })
+    token = create_access_token(
+        {
+            "sub": user.id,
+            "email": user.email,
+            "name": user.name,
+            "role": user.role.value if hasattr(user.role, "value") else str(user.role),
+            "tv": user.tokenVersion or 0,
+        }
+    )
 
     # Set HttpOnly, Secure, SameSite cookie
     response.set_cookie(
@@ -142,13 +145,15 @@ def register(req: RegisterRequest, response: Response, db: Session = Depends(get
             detail="Gagal memproses pendaftaran. Periksa koneksi database Anda.",
         ) from e
 
-    token = create_access_token({
-        "sub": new_user.id,
-        "email": new_user.email,
-        "name": new_user.name,
-        "role": new_user.role.value if hasattr(new_user.role, "value") else str(new_user.role),
-        "tv": new_user.tokenVersion or 0,
-    })
+    token = create_access_token(
+        {
+            "sub": new_user.id,
+            "email": new_user.email,
+            "name": new_user.name,
+            "role": new_user.role.value if hasattr(new_user.role, "value") else str(new_user.role),
+            "tv": new_user.tokenVersion or 0,
+        }
+    )
 
     response.set_cookie(
         key="dexa_session",

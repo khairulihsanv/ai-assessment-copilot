@@ -133,7 +133,9 @@ async def _ollama_embed_slice(texts: list[str]) -> list[list[float]]:
     """Call Ollama's batch /api/embed, falling back to legacy /api/embeddings on 404."""
     cfg = resolve_ai(UseCase.EMBEDDING)
     if not cfg.enabled:
-        raise EmbeddingProviderUnavailableError("Embedding dinonaktifkan oleh admin; pencarian bukti memakai mode leksikal.")
+        raise EmbeddingProviderUnavailableError(
+            "Embedding dinonaktifkan oleh admin; pencarian bukti memakai mode leksikal."
+        )
     model = cfg.model
     base = settings.OLLAMA_BASE_URL.rstrip("/")
     inputs = [t[:MAX_EMBED_CHARS] for t in texts]
@@ -143,7 +145,9 @@ async def _ollama_embed_slice(texts: list[str]) -> list[list[float]]:
         if resp.status_code == 200:
             vectors = _extract_vectors(resp.json())
             if vectors is None:
-                raise EmbeddingProviderUnavailableError(f"Respons Ollama tidak memuat list embedding: {resp.text[:200]}")
+                raise EmbeddingProviderUnavailableError(
+                    f"Respons Ollama tidak memuat list embedding: {resp.text[:200]}"
+                )
             if len(vectors) != len(inputs):
                 raise EmbeddingProviderUnavailableError(
                     f"Ollama mengembalikan {len(vectors)} vektor untuk {len(inputs)} teks."
@@ -202,7 +206,10 @@ async def generate_embeddings_batch(texts: list[str], allow_mock: bool | None = 
             except Exception as exc:  # network errors, provider errors
                 error = str(exc)
                 await ai_usage.record(
-                    UseCase.EMBEDDING, "ollama", model_label, success=False,
+                    UseCase.EMBEDDING,
+                    "ollama",
+                    model_label,
+                    success=False,
                     latency_ms=int((time.monotonic() - started) * 1000),
                 )
 

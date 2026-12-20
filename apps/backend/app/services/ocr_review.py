@@ -90,9 +90,7 @@ def page_meta_from_result(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def resolve_page_record(
-    meta: dict[str, Any] | None, extracted: str | None, confirmed: str | None
-) -> dict[str, Any]:
+def resolve_page_record(meta: dict[str, Any] | None, extracted: str | None, confirmed: str | None) -> dict[str, Any]:
     """Columns for ``SubmissionPage`` from verified meta (or nothing known) and the final texts.
 
     The original OCR text is trusted only when it matches the signed hash; otherwise the edit share is unknown.
