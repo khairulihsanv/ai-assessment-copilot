@@ -23,7 +23,7 @@ Pemeriksaan setelahnya:
 - `npm audit --omit=dev`: 0 kerentanan.
 - `tsc --noEmit`, biome, vitest, dan `next build` lulus (lihat `docs/testing/TEST_RESULTS.md`).
 
-## Pembaruan 2026-12-20: B1 dan B2 selesai (disetujui pemilik)
+## Pembaruan 2026-12-20: B1–B5 selesai (disetujui pemilik)
 
 ### B1. Backend TypeScript lama — selesai
 
@@ -42,6 +42,21 @@ Temuan saat port: tes integrasi otorisasi menangkap race condition pada rilis ni
 
 Bukti: pytest 343 lulus, mypy bersih, vitest 86 lulus, tes integrasi 12/12 (5 kali berturut-turut), `verify-real-ai --contract-only` PASS, E2E 31 lulus + 2 gagal yang sudah ada sebelumnya (tema pengaturan dan angka nol analitik di `05-dosen-dashboard.spec.ts`).
 
+### B3. Ekstraksi teks dobel di frontend — selesai
+
+`apps/frontend/src/server/ai/extract-text.ts` hanya diimpor oleh `tests/pdf-extraction.test.ts`; route `/api/extract-text` sudah meneruskan ke backend. Dihapus bersama tesnya, dependensi `mammoth`, `pdf-parse`, `@types/pdf-parse`, dan `serverExternalPackages` di `next.config.ts`. Ekstraksi PDF/DOCX tetap dites di pytest.
+
+### B4. Skrip lama — selesai
+
+Dicek dengan `grep` di seluruh repo: tujuh skrip berikut hanya disebut di dokumen lama, tidak di kode, `package.json`, maupun CI. Dihapus: `benchmark_ollama.js`, `diagnosis.js`, `ollama-smoke.ts`, `setup-wsl-postgres.sh`, `wsl-pg-proxy.ts`, `verify_persistence.py`, `verify_restore.py`. Yang tersisa di `scripts/` semuanya dipakai: harness E2E (`run-e2e-harness.ts`, `e2e-seed.ts`, `ai-stub-server.ts`, `test-fixtures.ts`), `verify-real-ai.ts`, `eval_ocr.py`, dan `smoke-flow.mjs`.
+
+### B5. Dokumen — selesai
+
+- `docs/01_…`, `02_…`, `03_…` diberi ekstensi `.md`.
+- `PRD.md` lama dipindah ke `docs/archive/PRD_lama.md`; `PRD.md` di root kini hanya menunjuk ke `docs/02_PRD_Dexa_Assessment.md`.
+- `docs/04_…`, `docs/05_…`, `docs/implementation/`, dan `docs/ollama_benchmark_report.md` dipindah ke `docs/archive/` (lihat `docs/archive/README.md`).
+- `docs/dokumen-final/`, `PRODUCT.md`, dan `DESIGN.md` dipertahankan.
+
 ### Pemeriksaan CI diperluas
 
 - Python di-format dengan `ruff format`; CI menjalankan `ruff check .` dan `ruff format --check .` untuk seluruh backend (kecuali `alembic/versions`) serta skrip Python di root.
@@ -50,31 +65,6 @@ Bukti: pytest 343 lulus, mypy bersih, vitest 86 lulus, tes integrasi 12/12 (5 ka
 ## B. Usulan — MENUNGGU PERSETUJUAN PEMILIK sebelum dihapus
 
 Folder besar dan dokumen tidak dihapus tanpa izin. Urutan di bawah aman dikerjakan satu per satu, masing-masing satu PR.
-
-### B3. Ekstraksi teks di frontend: `apps/frontend/src/server/ai/extract-text.ts` + `mammoth`, `pdf-parse`
-
-- Route `/api/extract-text` sudah meneruskan ke backend (`forwardToBackend`). Berkas ini hanya diimpor oleh `tests/pdf-extraction.test.ts`.
-- **Usulan:** hapus berkas, tesnya (ekstraksi PDF/DOCX sudah dites di backend), `mammoth`, `pdf-parse`, `@types/pdf-parse`, dan entri `pdf-parse`/`@napi-rs/canvas` di `serverExternalPackages`.
-
-### B4. Skrip lain di `scripts/`
-
-| Skrip | Status | Usulan |
-|---|---|---|
-| `benchmark_ollama.js`, `diagnosis.js`, `ollama-smoke.ts` | Hanya dirujuk `docs/ollama_benchmark_report.md` dan dokumen implementasi lama | Pindah ke `docs/archive/` atau hapus bersama laporan benchmark |
-| `setup-wsl-postgres.sh`, `wsl-pg-proxy.ts` | Alat dev WSL lama; disebut dokumen, tidak dipakai CI/`package.json` | Tanya pemilik: masih dipakai di Windows? |
-| `verify_persistence.py`, `verify_restore.py` | Bukti backup/restore dan persistensi volume (bernilai untuk ops). Memakai `psycopg2` dengan URL lokal | **Pertahankan**; pindah ke `deploy/` dan rujuk dari `docs/devops/ROLLBACK.md` |
-| `smoke-flow.mjs` | Dirujuk README | Pertahankan |
-
-### B5. Dokumen yang tumpang-tindih
-
-| Dokumen | Masalah | Usulan |
-|---|---|---|
-| `PRD.md` (root, "Fully Implemented & Deployed") vs `docs/02_PRD_Dexa_Assessment` (PRD revisi 1 Okt 2026) | Dua PRD dengan status berbeda; root mengklaim semua selesai | Jadikan `docs/02_PRD…` satu-satunya PRD; `PRD.md` diganti tautan atau dihapus |
-| `docs/01_…`, `02_…`, `03_…` tanpa ekstensi | Markdown tanpa `.md`, tidak dirender GitHub | Ganti nama ke `.md` (`git mv`) |
-| `docs/04_Panduan_Agent_Antigravity…`, `05_Prompt_Implementasi_Antigravity…` | Instruksi agent untuk tahap lama | Pindah ke `docs/archive/` |
-| `docs/implementation/*` (11 berkas: status, rencana, catatan migrasi, hygiene lama) | Catatan sejarah; `repository-hygiene.md` dan `code-cleanup.md` digantikan dokumen ini | Pindah ke `docs/archive/implementation/` |
-| `docs/dokumen-final/*.docx` + 11 PNG (3,7 MB) | Dokumen akademik final (BRD/SRS); biner besar | Pertahankan jika masih jadi acuan sidang; pertimbangkan Git LFS untuk versi berikutnya (tanpa menulis ulang history) |
-| `PRODUCT.md`, `DESIGN.md` | Ringkasan produk/desain, masih dirujuk README | Pertahankan |
 
 ### B6. Kerentanan dependensi dev
 

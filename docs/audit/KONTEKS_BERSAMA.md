@@ -29,8 +29,8 @@
   event loop dan N+1. LANJUTKAN pekerjaan ini, jangan tulis ulang.
 
 ## Dokumen yang sudah ada (perbarui, jangan duplikasi)
-PRD.md, PRODUCT.md, DESIGN.md, README.md, docs/02_PRD_*, docs/03_Spesifikasi_UI_UX_*,
-docs/implementation/*, docs/dokumen-final/Dexa_Assessment_BRD_SRS.docx,
+PRODUCT.md, DESIGN.md, README.md, docs/02_PRD_Dexa_Assessment.md (PRD yang berlaku),
+docs/03_Spesifikasi_UI_UX_Dexa_Assessment.md, docs/dokumen-final/Dexa_Assessment_BRD_SRS.docx,
 data-uji/ (perbandingan nilai AI vs manusia).
 
 ## Prinsip yang tidak boleh dilanggar
