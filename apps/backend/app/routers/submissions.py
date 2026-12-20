@@ -1495,7 +1495,9 @@ def finalize_grade(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hanya dosen yang dapat memfinalisasi nilai")
 
-    sub = db.query(Submission).filter(Submission.id == submission_id).first()
+    # Row lock until the commit below: two releases from the same snapshot run one after the
+    # other, so the second sees the new releasedGradeId and gets 409 instead of a second grade.
+    sub = db.query(Submission).filter(Submission.id == submission_id).with_for_update().first()
     if not sub:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pengumpulan tugas tidak ditemukan")
 
@@ -1601,11 +1603,11 @@ def finalize_grade(
         changeReason=req.changeReason,
     )
     db.add(new_grade)
-    db.commit()
-    db.refresh(new_grade)
-
+    db.flush()
+    # One commit for the grade and the pointer to it, so the lock covers both.
     sub.releasedGradeId = new_grade.id
     db.commit()
+    db.refresh(new_grade)
 
     return {
         "success": True,
@@ -1637,7 +1639,8 @@ def revert_finalize_grade(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    sub = db.query(Submission).filter(Submission.id == submission_id).first()
+    # Locked like finalize_grade, so a withdrawal and a release cannot both pass the check.
+    sub = db.query(Submission).filter(Submission.id == submission_id).with_for_update().first()
     if not sub or sub.assignment.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
