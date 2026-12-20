@@ -67,6 +67,7 @@ from app.services.ocr_service import (
     max_pages,
     ocr_service,
 )
+from app.services.rubric_drafter import RubricDraftError, draft_criteria, has_usable_rubric, save_ai_rubric
 from app.services.storage_service import content_disposition, storage
 
 logger = logging.getLogger(__name__)
@@ -1192,6 +1193,7 @@ class _GradingContext:
         self.rubric_snapshot: dict[str, Any] = {
             "rubricId": assignment.rubric.id,
             "title": assignment.rubric.title,
+            "aiGenerated": bool(assignment.rubric.aiGenerated),
             "criteria": [
                 {k: c[k] for k in ("id", "label", "description", "maxScore", "weight")} for c in self.criteria
             ],
@@ -1212,7 +1214,21 @@ def _load_owned_submission(submission_id: str, current_user: User, db: Session) 
     return sub
 
 
-def _load_gradable_submission(submission_id: str, current_user: User, db: Session) -> _GradingContext:
+@dataclass(frozen=True)
+class _RubricNeeded:
+    """A gradable submission whose assignment has no rubric yet: the AI drafts one first."""
+
+    submission_id: str
+    assignment_id: str
+    title: str
+    instructions: str
+
+
+RUBRIC_DRAFT_MESSAGE = "Tugas belum punya rubrik: AI menyusun draf rubrik dari instruksi tugas…"
+DRAFTED_CRITERIA_ESTIMATE = 4
+
+
+def _load_gradable_submission(submission_id: str, current_user: User, db: Session) -> _GradingContext | _RubricNeeded:
     """Shared validation for POST /grade and GET /grade/stream."""
     sub = _load_owned_submission(submission_id, current_user, db)
 
@@ -1222,12 +1238,41 @@ def _load_gradable_submission(submission_id: str, current_user: User, db: Sessio
     if not (active_ver.content or "").strip():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Teks jawaban mahasiswa kosong")
 
-    if not sub.assignment.rubric or not sub.assignment.rubric.criteria:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tugas belum memiliki rubrik penilaian. Evaluasi AI memerlukan rubrik dengan kriteria penilaian.",
-        )
+    if not has_usable_rubric(sub.assignment):
+        return _RubricNeeded(sub.id, sub.assignmentId, sub.assignment.title, sub.assignment.instructions or "")
     return _GradingContext(sub, active_ver)
+
+
+def _fresh_grading_context(submission_id: str) -> _GradingContext:
+    with SessionLocal() as db:
+        sub = db.query(Submission).filter(Submission.id == submission_id).one()
+        active_ver = db.query(SubmissionVersion).filter(SubmissionVersion.id == sub.activeVersionId).one()
+        return _GradingContext(sub, active_ver)
+
+
+async def _ready_context(
+    loaded: _GradingContext | _RubricNeeded, on_progress: Callable[[str], None] | None = None
+) -> _GradingContext:
+    """The grading context, after the AI drafted a rubric if the assignment had none.
+
+    A failed draft is an ``EvaluationFailedError`` like any other: no rubric, no score.
+    """
+    if isinstance(loaded, _GradingContext):
+        return loaded
+    if on_progress:
+        on_progress(RUBRIC_DRAFT_MESSAGE)
+    chunks = await _reference_chunks(loaded.assignment_id, f"{loaded.title}\n{loaded.instructions}")
+    try:
+        criteria = await draft_criteria(loaded.title, loaded.instructions, [c["rawText"] for c in chunks[:3]])
+    except RubricDraftError as e:
+        raise EvaluationFailedError(str(e)) from e
+
+    def save() -> None:
+        with SessionLocal() as db:
+            save_ai_rubric(db, loaded.assignment_id, criteria)
+
+    await run_in_threadpool(save)
+    return await run_in_threadpool(_fresh_grading_context, loaded.submission_id)
 
 
 def _reference_query(ctx: _GradingContext) -> str:
@@ -1245,14 +1290,18 @@ def _reference_query(ctx: _GradingContext) -> str:
 
 async def _reference_evidence(ctx: _GradingContext) -> list[dict[str, Any]]:
     """Top chunks from the lecturer's approved reference documents (optional context)."""
+    return await _reference_chunks(ctx.assignment_id, _reference_query(ctx))
+
+
+async def _reference_chunks(assignment_id: str, query_text: str) -> list[dict[str, Any]]:
     try:
-        emb = await generate_embedding_result(_reference_query(ctx))
+        emb = await generate_embedding_result(query_text)
 
         def query() -> list[dict[str, Any]]:
             with SessionLocal() as query_db:
                 return retrieve_relevant_chunks(
                     db=query_db,
-                    assignment_id=ctx.assignment_id,
+                    assignment_id=assignment_id,
                     query_vector=emb.vector,
                     model=emb.model,
                     dimension=emb.dimension,
@@ -1352,9 +1401,10 @@ async def grade_submission_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    ctx = _load_gradable_submission(submission_id, current_user, db)
-    reference_blocks = await _reference_evidence(ctx)
+    loaded = _load_gradable_submission(submission_id, current_user, db)
     try:
+        ctx = await _ready_context(loaded)
+        reference_blocks = await _reference_evidence(ctx)
         result = await _run_evaluation(ctx, reference_blocks)
     except EvaluationFailedError as e:
         raise HTTPException(
@@ -1373,7 +1423,8 @@ def _sse(event: str, payload: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(payload)}\n\n"
 
 
-async def _draft_job(ctx: _GradingContext, job: grading_jobs.GradingJob) -> dict[str, Any]:
+async def _draft_job(loaded: _GradingContext | _RubricNeeded, job: grading_jobs.GradingJob) -> dict[str, Any]:
+    ctx = await _ready_context(loaded, on_progress=lambda message: job.set_step(1, message, 15))
     job.set_step(2, "Mencari bagian jawaban yang relevan per kriteria…", 25)
     reference_blocks = await _reference_evidence(ctx)
     job.set_step(3, "Model membaca jawaban dan rubrik…", 40)
@@ -1403,11 +1454,12 @@ async def grade_submission_stream(
         _load_owned_submission(submission_id, current_user, db)
         job = grading_jobs.get(submission_id)
     else:
-        ctx = _load_gradable_submission(submission_id, current_user, db)
+        loaded = _load_gradable_submission(submission_id, current_user, db)
+        criteria_count = len(loaded.criteria) if isinstance(loaded, _GradingContext) else DRAFTED_CRITERIA_ESTIMATE
         job = grading_jobs.start(
             submission_id,
-            lambda j: _draft_job(ctx, j),
-            expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * len(ctx.criteria),
+            lambda j: _draft_job(loaded, j),
+            expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * criteria_count,
             owner_id=current_user.id,
         )
 

@@ -39,3 +39,8 @@ class UpdateRubricSchema(BaseModel):
             if abs(total_weight - 100.0) > 0.01:
                 raise ValueError(f"Total bobot semua kriteria harus = 100% (saat ini: {total_weight}%)")
         return self
+
+
+class DraftRubricSchema(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    instructions: str = Field(default="", max_length=20000)

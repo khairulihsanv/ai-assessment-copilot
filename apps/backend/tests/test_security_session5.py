@@ -177,6 +177,7 @@ RULES: dict[tuple[str, str], set[str]] = {
     ("POST", "/classes/{class_id}/regenerate-key"): set(),
     ("GET", "/classes/{class_id}/rubrics"): {"students"},
     ("POST", "/classes/{class_id}/rubrics"): set(),
+    ("POST", "/classes/{class_id}/rubrics/draft"): set(),
     ("GET", "/classes/{class_id}/rubrics/{rubric_id}"): {"students"},
     ("PATCH", "/classes/{class_id}/rubrics/{rubric_id}"): set(),
     ("DELETE", "/classes/{class_id}/rubrics/{rubric_id}"): set(),

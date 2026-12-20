@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.enums import ClassRole, Role
 from app.models.models import Class, Enrollment, Rubric, RubricCriterion, User
-from app.schemas.rubric_schemas import CreateRubricSchema, UpdateRubricSchema
+from app.schemas.rubric_schemas import CreateRubricSchema, DraftRubricSchema, UpdateRubricSchema
 from app.security.dependencies import get_current_user
+from app.security.rate_limit import rate_limit
 from app.services.embedding_service import generate_embedding
 from app.services.question_segmenter import clean_refs
+from app.services.rubric_drafter import RubricDraftError, draft_criteria
 
 rubrics_router = APIRouter(tags=["rubrics"])
 
@@ -57,6 +59,7 @@ def list_rubrics(
             {
                 "id": r.id,
                 "title": r.title,
+                "aiGenerated": bool(r.aiGenerated),
                 "createdAt": r.createdAt.isoformat() if r.createdAt else None,
                 "classId": r.classId,
                 "createdById": r.createdById,
@@ -131,6 +134,30 @@ async def create_rubric(
     }
 
 
+@rubrics_router.post(
+    "/classes/{class_id}/rubrics/draft",
+    dependencies=[Depends(rate_limit("ai-rubric-draft", max_requests=20, window_seconds=600))],
+)
+async def draft_rubric(
+    class_id: str,
+    req: DraftRubricSchema,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Criteria the AI proposes from the assignment's title and instructions. Nothing is saved:
+    the lecturer reviews them in the rubric editor and saves the rubric as usual."""
+    cls = db.query(Class).filter(Class.id == class_id).first()
+    if current_user.role != Role.DOSEN or not cls or cls.dosenId != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Kelas tidak ditemukan atau Anda bukan pengajar di kelas ini"
+        )
+    try:
+        criteria = await draft_criteria(req.title, req.instructions)
+    except RubricDraftError as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
+    return {"criteria": criteria}
+
+
 @rubrics_router.get("/classes/{class_id}/rubrics/{rubric_id}")
 def get_rubric_detail(
     class_id: str,
@@ -172,6 +199,7 @@ def get_rubric_detail(
     return {
         "id": rubric.id,
         "title": rubric.title,
+        "aiGenerated": bool(rubric.aiGenerated),
         "classId": rubric.classId,
         "createdById": rubric.createdById,
         "createdAt": rubric.createdAt.isoformat() if rubric.createdAt else None,
@@ -194,6 +222,8 @@ async def update_rubric(
     if not rubric or rubric.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rubrik tidak ditemukan")
 
+    # Once the lecturer has edited a rubric the AI drafted, it is theirs.
+    rubric.aiGenerated = False
     if req.title is not None:
         rubric.title = req.title
 

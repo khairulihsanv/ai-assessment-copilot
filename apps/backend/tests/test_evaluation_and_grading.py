@@ -320,7 +320,7 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
     assign3_id = assign3_res.json()["id"]
     assert assign3_res.json()["rubricId"] is None
 
-    # 8. Submit to Assignment 3 and verify AI evaluation rejects without rubric
+    # 8. Submit to Assignment 3: without a rubric the AI drafts one, stores it on the assignment and grades
     sub3_res = client.post(
         f"/classes/{class_id}/assignments/{assign3_id}/submissions",
         headers={"Authorization": f"Bearer {mhs_token}"},
@@ -333,9 +333,20 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
         f"/submissions/{sub3_id}/grade",
         headers={"Authorization": f"Bearer {dosen_token}"},
     )
-    assert eval3_res.status_code == status.HTTP_400_BAD_REQUEST
-    assert "Tugas belum memiliki rubrik penilaian" in eval3_res.json()["detail"]
-    assert "Evaluasi AI memerlukan rubrik dengan kriteria penilaian" in eval3_res.json()["detail"]
+    assert eval3_res.status_code == status.HTTP_200_OK
+    snapshot = eval3_res.json()["aiEvaluation"]["rubricVersionSnapshot"]
+    assert snapshot["aiGenerated"] is True
+    assert 3 <= len(snapshot["criteria"]) <= 5
+    assert sum(c["weight"] for c in snapshot["criteria"]) == 100
+
+    assigned = client.get(
+        f"/classes/{class_id}/assignments/{assign3_id}", headers={"Authorization": f"Bearer {dosen_token}"}
+    ).json()
+    assert assigned["rubricId"] == snapshot["rubricId"]
+
+    # Grading again reuses the stored rubric instead of drafting a second one.
+    again = client.post(f"/submissions/{sub3_id}/grade", headers={"Authorization": f"Bearer {dosen_token}"})
+    assert again.json()["aiEvaluation"]["rubricVersionSnapshot"]["rubricId"] == snapshot["rubricId"]
 
     # 9. Submit to Assignment 1 and 2, verify AI evaluates with their respective rubrics
     sub1_res = client.post(

@@ -133,6 +133,8 @@ class Rubric(Base):
     id = Column(String, primary_key=True, default=generate_id)
     title = Column(String, nullable=False)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
+    # Drafted by the AI because the assignment had no rubric when it was graded; the lecturer can edit it.
+    aiGenerated = Column(Boolean, default=False, server_default="false", nullable=False)
 
     classId = Column(String, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False)
     createdById = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
