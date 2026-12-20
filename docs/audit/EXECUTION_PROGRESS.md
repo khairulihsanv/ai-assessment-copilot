@@ -321,3 +321,26 @@ Status: **selesai untuk semua yang bisa dikerjakan dari kode.** SEC-01 (rotasi k
 ## Langkah pertama Sesi 6
 
 Mulai sesuai dokumen Word. Bila pemilik menyetujui B1–B7, kerjakan penghapusan itu lebih dulu dalam commit terpisah.
+
+# Perbaikan: label kotak pilihan di form tugas baru (2026-12-20)
+
+Branch: `claude/relaxed-booth-888d94`.
+
+## Yang dikerjakan
+
+- Bug: di `/classes/[id]/assignments/new`, trigger `Select` (Base UI) menampilkan nilai mentah: `ANY` untuk format jawaban, `none` lalu ID rubrik untuk rubrik. Penyebabnya, `Select.Value` di Base UI 1.8 hanya tahu label bila root `Select` diberi prop `items`.
+- `create-assignment-form.tsx` sekarang memberi `items` ke kedua `Select`. Daftar `SUBMISSION_TYPE_ITEMS` dan `rubricSelectItems()` dipakai untuk trigger dan isi popup sekaligus, jadi labelnya tidak bisa berbeda.
+- Grep `SelectValue` di `apps/frontend/src`: tidak ada pemakaian lain, jadi hanya form ini yang diubah.
+- Tes baru `tests/create-assignment-form.test.ts` (render SSR): trigger menampilkan "Teks atau file" dan "Tanpa rubrik", dan rubrik terpilih tampil dengan judulnya, bukan ID. Tes ini gagal sebelum perbaikan (`["ANY", "none"]`).
+- `tsconfig.json` root mendapat `"jsx": "react-jsx"` supaya `tsc -p tsconfig.json` tetap bersih saat tes mengimpor komponen `.tsx`.
+
+## Perintah dan hasil
+
+| Perintah | Hasil |
+|---|---|
+| `npm ci`, `npm run build -w packages/contracts` | sukses |
+| `npm run typecheck -w packages/contracts -w apps/frontend`, `npx tsc --noEmit -p tsconfig.json` | bersih |
+| `npx vitest run` | 105 passed (18 berkas) |
+| `npm run build -w apps/frontend` | sukses |
+| `npx biome lint apps/frontend tests biome.json` | 0 error, 8 peringatan lama (`noExplicitAny`) |
+| `npx biome check apps/frontend tests biome.json` | 176 error, semuanya `format` karena checkout Windows ini memakai CRLF; ketiga file yang diubah bersih bila dicek dengan LF |
