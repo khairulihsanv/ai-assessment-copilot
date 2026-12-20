@@ -76,12 +76,17 @@ jobs:
       - name: Build shared contracts
         run: npm run build -w packages/contracts
 
-      # Lint, format, dan urutan import sekaligus. Peringatan (mis. noExplicitAny) tidak menggagalkan job.
+      # Lint, format, dan urutan import untuk seluruh repo (berkas di .gitignore dilewati).
+      # Peringatan (mis. noExplicitAny) tidak menggagalkan job.
       - name: Lint dan format (biome check)
-        run: npx biome check apps/frontend tests biome.json
+        run: npx biome check .
 
       - name: Typecheck
         run: npm run typecheck -w packages/contracts -w apps/frontend
+
+      # Skrip root (seed E2E, harness, verify-real-ai) dan tes di tests/.
+      - name: Typecheck skrip dan tes root
+        run: npx tsc --noEmit -p tsconfig.json
 
       - name: Unit tests
         run: npx vitest run
@@ -130,8 +135,18 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
           pip install -r requirements.txt mypy ruff==0.17.7
 
-      - name: Lint (ruff)
-        run: ruff check app tests scripts
+      # Seluruh folder backend; alembic/versions dikecualikan di ruff.toml.
+      - name: Lint dan format (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      # Skrip Python di root repo memakai aturan yang sama (ruff.toml root memperluas milik backend).
+      - name: Lint dan format skrip root (ruff)
+        working-directory: .
+        run: |
+          ruff check scripts
+          ruff format --check scripts
 
       - name: Tests
         run: python -m pytest -q
