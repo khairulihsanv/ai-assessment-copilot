@@ -16,7 +16,6 @@ scripts/
 docs/
 backups/
 scratch/
-prisma/
 storage/
 **/*.log
 **/.DS_Store

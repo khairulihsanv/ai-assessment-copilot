@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET as getSubmissions } from "@/app/api/classes/[classId]/assignments/[assignmentId]/submissions/route";
 import { GET as getClassDetails } from "@/app/api/classes/[classId]/route";
 import { POST as finalizeGrade } from "@/app/api/submissions/[submissionId]/finalize/route";
 import { requireTestDatabaseUrl } from "@/server/config/database-url";
+import { createRows, deleteRows, selectRows, updateRows } from "../scripts/test-fixtures";
 
 // Checked again here for accidental invocation outside the integration config.
 const testUrl = requireTestDatabaseUrl(
@@ -12,7 +12,19 @@ const testUrl = requireTestDatabaseUrl(
     "postgresql://postgres:password@127.0.0.1:5432/ai_assessment_test",
 );
 process.env.DATABASE_URL = testUrl;
-const prisma = new PrismaClient({ datasources: { db: { url: testUrl } } });
+
+/** The submission's current version and released grade, as the release form sends them. */
+function submissionState(id: string) {
+  const [row] = selectRows<{ activeVersionId: string | null; releasedGradeId: string | null }>(
+    "Submission",
+    { id },
+    ["activeVersionId", "releasedGradeId"],
+  );
+  if (!row) throw new Error(`submission ${id} tidak ditemukan`);
+  return row;
+}
+const gradeCount = (submissionId: string) =>
+  selectRows("GradeRevision", { submissionId }, ["id"]).length;
 const runId = randomUUID();
 const fixtureUsers: string[] = [];
 
@@ -30,148 +42,107 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
   let assignmentId: string;
   let submission1Id: string;
 
-  beforeAll(async () => {
-    const dosen = await prisma.user.create({
-      data: {
-        name: "Dosen Asli",
-        email: `dosen-${runId}@example.invalid`,
-        passwordHash: "hash",
-        role: "DOSEN",
-      },
-    });
-    fixtureUsers.push(dosen.id);
-    dosenId = dosen.id;
-
-    const asisten = await prisma.user.create({
-      data: {
-        name: "Asisten",
-        email: `asisten-${runId}@example.invalid`,
-        passwordHash: "hash",
-        role: "MAHASISWA",
-      },
-    });
-    fixtureUsers.push(asisten.id);
-    asistenId = asisten.id;
-
-    const mahasiswa1 = await prisma.user.create({
-      data: {
-        name: "Mahasiswa 1",
-        email: `mhs1-${runId}@example.invalid`,
-        passwordHash: "hash",
-        role: "MAHASISWA",
-      },
-    });
-    fixtureUsers.push(mahasiswa1.id);
-    mahasiswa1Id = mahasiswa1.id;
-
-    const mahasiswa2 = await prisma.user.create({
-      data: {
-        name: "Mahasiswa 2",
-        email: `mhs2-${runId}@example.invalid`,
-        passwordHash: "hash",
-        role: "MAHASISWA",
-      },
-    });
-    fixtureUsers.push(mahasiswa2.id);
-    mahasiswa2Id = mahasiswa2.id;
-
-    const cls = await prisma.class.create({
-      data: { name: "Kelas Rahasia", enrollmentKey: `SECRET-KEY-${runId}`, dosenId: dosen.id },
-    });
-    classId = cls.id;
-
-    await prisma.enrollment.create({
-      data: { classId: cls.id, userId: asisten.id, role: "ASSISTANT" },
-    });
-    await prisma.enrollment.create({
-      data: { classId: cls.id, userId: mahasiswa1.id, role: "STUDENT" },
-    });
-    await prisma.enrollment.create({
-      data: { classId: cls.id, userId: mahasiswa2.id, role: "STUDENT" },
-    });
-
-    const rubric = await prisma.rubric.create({
-      data: {
-        title: "Rubrik Ujian",
-        classId: cls.id,
-        createdById: dosen.id,
-        criteria: {
-          create: [
-            {
-              label: "Akurasi",
-              maxScore: 100,
-              weight: 100,
-              answerKey: "KUNCI RAHASIA: 42",
-              material: "Materi privat",
-              expectedAnswer: "PRIVATE LEGACY KEY",
-              answerKeyEmbedding: [0.1],
-              materialEmbedding: [0.2],
-            },
-          ],
+  beforeAll(() => {
+    const users = [
+      ["dosen", "Dosen Asli", `dosen-${runId}@example.invalid`, "DOSEN"],
+      ["asisten", "Asisten", `asisten-${runId}@example.invalid`, "MAHASISWA"],
+      ["mahasiswa1", "Mahasiswa 1", `mhs1-${runId}@example.invalid`, "MAHASISWA"],
+      ["mahasiswa2", "Mahasiswa 2", `mhs2-${runId}@example.invalid`, "MAHASISWA"],
+    ] as const;
+    const ids = createRows([
+      ...users.map(([ref, name, email, role]) => ({
+        ref,
+        model: "User",
+        values: { name, email, role, passwordHash: "hash" },
+      })),
+      {
+        ref: "class",
+        model: "Class",
+        values: {
+          name: "Kelas Rahasia",
+          enrollmentKey: `SECRET-KEY-${runId}`,
+          dosenId: "$ref:dosen",
         },
       },
-    });
-
-    const assignment = await prisma.assignment.create({
-      data: {
-        title: "Tugas 1",
-        status: "PUBLISHED",
-        instructions: "Kerjakan",
-        dueDate: new Date(),
-        classId: cls.id,
-        rubricId: rubric.id,
+      ...(
+        [
+          ["asisten", "ASSISTANT"],
+          ["mahasiswa1", "STUDENT"],
+          ["mahasiswa2", "STUDENT"],
+        ] as const
+      ).map(([user, role]) => ({
+        model: "Enrollment",
+        values: { classId: "$ref:class", mahasiswaId: `$ref:${user}`, role },
+      })),
+      {
+        ref: "rubric",
+        model: "Rubric",
+        values: { title: "Rubrik Ujian", classId: "$ref:class", createdById: "$ref:dosen" },
       },
-    });
-    assignmentId = assignment.id;
-
-    const sub1 = await prisma.submission.create({
-      data: {
-        assignmentId: assignment.id,
-        userId: mahasiswa1Id,
-        versions: {
-          create: [
-            {
-              versionNumber: 1,
-              type: "TEXT",
-              content: "Jawaban MHS 1",
-            },
-          ],
+      {
+        model: "RubricCriterion",
+        values: {
+          rubricId: "$ref:rubric",
+          label: "Akurasi",
+          maxScore: 100,
+          weight: 100,
+          answerKey: "KUNCI RAHASIA: 42",
+          material: "Materi privat",
+          expectedAnswer: "PRIVATE LEGACY KEY",
+          answerKeyEmbedding: [0.1],
+          materialEmbedding: [0.2],
         },
       },
-      include: { versions: true },
-    });
-    submission1Id = sub1.id;
-    await prisma.submission.update({
-      where: { id: sub1.id },
-      data: { activeVersionId: sub1.versions[0]!.id },
-    });
-
-    const sub2 = await prisma.submission.create({
-      data: {
-        assignmentId: assignment.id,
-        userId: mahasiswa2Id,
-        versions: {
-          create: [
-            {
-              versionNumber: 1,
-              type: "TEXT",
-              content: "Jawaban MHS 2",
-            },
-          ],
+      {
+        ref: "assignment",
+        model: "Assignment",
+        values: {
+          title: "Tugas 1",
+          status: "PUBLISHED",
+          instructions: "Kerjakan",
+          dueDate: new Date().toISOString(),
+          classId: "$ref:class",
+          rubricId: "$ref:rubric",
         },
       },
-      include: { versions: true },
-    });
-    await prisma.submission.update({
-      where: { id: sub2.id },
-      data: { activeVersionId: sub2.versions[0]!.id },
-    });
+      ...[1, 2].flatMap((n) => [
+        {
+          ref: `submission${n}`,
+          model: "Submission",
+          values: { assignmentId: "$ref:assignment", mahasiswaId: `$ref:mahasiswa${n}` },
+        },
+        {
+          ref: `version${n}`,
+          model: "SubmissionVersion",
+          values: {
+            submissionId: `$ref:submission${n}`,
+            versionNumber: 1,
+            type: "TEXT",
+            content: `Jawaban MHS ${n}`,
+          },
+        },
+      ]),
+    ]);
+    for (const n of [1, 2]) {
+      updateRows(
+        "Submission",
+        { id: ids[`submission${n}`] },
+        { activeVersionId: ids[`version${n}`] },
+      );
+    }
+    fixtureUsers.push(...users.map(([ref]) => ids[ref] as string));
+    dosenId = ids.dosen as string;
+    asistenId = ids.asisten as string;
+    mahasiswa1Id = ids.mahasiswa1 as string;
+    mahasiswa2Id = ids.mahasiswa2 as string;
+    classId = ids.class as string;
+    assignmentId = ids.assignment as string;
+    submission1Id = ids.submission1 as string;
   });
 
-  afterAll(async () => {
-    if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-    if (fixtureUsers.length) await prisma.user.deleteMany({ where: { id: { in: fixtureUsers } } });
-    await prisma.$disconnect();
+  afterAll(() => {
+    // The class and everything under it belong to the lecturer and go with the users.
+    if (fixtureUsers.length) deleteRows("User", { id: fixtureUsers });
   });
 
   it("1. menolak akses tanpa sesi", async () => {
@@ -182,16 +153,20 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
   });
 
   it("2. menolak mahasiswa lintas kelas / tidak terdaftar", async () => {
-    const spy = await prisma.user.create({
-      data: {
-        name: "Spy",
-        email: `spy-${runId}@example.invalid`,
-        passwordHash: "hash",
-        role: "MAHASISWA",
+    const { spy } = createRows([
+      {
+        ref: "spy",
+        model: "User",
+        values: {
+          name: "Spy",
+          email: `spy-${runId}@example.invalid`,
+          passwordHash: "hash",
+          role: "MAHASISWA",
+        },
       },
-    });
-    fixtureUsers.push(spy.id);
-    authMock.mockResolvedValue({ user: { id: spy.id, role: "MAHASISWA" } });
+    ]);
+    fixtureUsers.push(spy as string);
+    authMock.mockResolvedValue({ user: { id: spy, role: "MAHASISWA" } });
     const req = new Request(`http://localhost/api/classes/${classId}`);
     const res = await getClassDetails(req, { params: Promise.resolve({ classId }) });
     expect(res.status).toBe(403);
@@ -263,7 +238,7 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
 
   it("8. dosen pengampu dapat memfinalisasi nilai", async () => {
     authMock.mockResolvedValue({ user: { id: dosenId, role: "DOSEN" } });
-    const current = await prisma.submission.findUniqueOrThrow({ where: { id: submission1Id } });
+    const current = submissionState(submission1Id);
     const body = JSON.stringify({
       expectedSubmissionVersionId: current.activeVersionId,
       expectedReleasedGradeId: current.releasedGradeId,
@@ -286,18 +261,20 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
 
   it("9. mahasiswa tidak menerima nilai/draf evaluasi AI yang belum dirilis", async () => {
     // Sisipkan AI evaluation (draft)
-    const sub1Fetch = await prisma.submission.findUnique({ where: { id: submission1Id } });
-    await prisma.evaluationRun.create({
-      data: {
-        submissionId: submission1Id,
-        versionId: sub1Fetch!.activeVersionId!,
-        rawModelOutput: { foo: "bar" },
-        perCriterionScore: [],
-        suggestedTotalScore: 85,
-        suggestedFeedback: "Draft AI feedback",
-        status: "COMPLETED",
+    createRows([
+      {
+        model: "EvaluationRun",
+        values: {
+          submissionId: submission1Id,
+          versionId: submissionState(submission1Id).activeVersionId,
+          rawModelOutput: { foo: "bar" },
+          perCriterionScore: [],
+          suggestedTotalScore: 85,
+          suggestedFeedback: "Draft AI feedback",
+          status: "COMPLETED",
+        },
       },
-    });
+    ]);
 
     authMock.mockResolvedValue({ user: { id: mahasiswa1Id, role: "MAHASISWA" } });
     const req = new Request(
@@ -328,10 +305,11 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
     ).toBe(true);
   });
   it("10. hides all unpublished grade revisions and non-active releases", async () => {
-    const current = await prisma.submission.findUniqueOrThrow({ where: { id: submission1Id } });
-    for (const status of ["DRAFT", "APPROVED", "WITHDRAWN", "SUPERSEDED", "RELEASED"]) {
-      await prisma.gradeRevision.create({
-        data: {
+    const current = submissionState(submission1Id);
+    createRows(
+      ["DRAFT", "APPROVED", "WITHDRAWN", "SUPERSEDED", "RELEASED"].map((status) => ({
+        model: "GradeRevision",
+        values: {
           submissionId: submission1Id,
           versionId: current.activeVersionId,
           status,
@@ -339,8 +317,8 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
           finalFeedback: "PRIVATE DRAFT",
           gradedById: dosenId,
         },
-      });
-    }
+      })),
+    );
     authMock.mockResolvedValue({ user: { id: mahasiswa1Id, role: "MAHASISWA" } });
     const res = await getSubmissions(new Request("http://localhost/api/test"), {
       params: Promise.resolve({ classId, assignmentId }),
@@ -354,8 +332,8 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
   });
 
   it("11. rejects stale release tokens without creating another grade", async () => {
-    const current = await prisma.submission.findUniqueOrThrow({ where: { id: submission1Id } });
-    const count = await prisma.gradeRevision.count({ where: { submissionId: submission1Id } });
+    const current = submissionState(submission1Id);
+    const count = gradeCount(submission1Id);
     authMock.mockResolvedValue({ user: { id: dosenId, role: "DOSEN" } });
     const request = new Request("http://localhost/api/test", {
       method: "POST",
@@ -370,13 +348,11 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
       (await finalizeGrade(request, { params: Promise.resolve({ submissionId: submission1Id }) }))
         .status,
     ).toBe(409);
-    expect(await prisma.gradeRevision.count({ where: { submissionId: submission1Id } })).toBe(
-      count,
-    );
+    expect(gradeCount(submission1Id)).toBe(count);
   });
 
   it("12. allows only one of two simultaneous releases from the same snapshot", async () => {
-    const current = await prisma.submission.findUniqueOrThrow({ where: { id: submission1Id } });
+    const current = submissionState(submission1Id);
     authMock.mockResolvedValue({ user: { id: dosenId, role: "DOSEN" } });
     const release = () =>
       finalizeGrade(
@@ -391,11 +367,9 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
         }),
         { params: Promise.resolve({ submissionId: submission1Id }) },
       );
-    const count = await prisma.gradeRevision.count({ where: { submissionId: submission1Id } });
+    const count = gradeCount(submission1Id);
     const results = await Promise.all([release(), release()]);
     expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
-    expect(await prisma.gradeRevision.count({ where: { submissionId: submission1Id } })).toBe(
-      count + 1,
-    );
+    expect(gradeCount(submission1Id)).toBe(count + 1);
   });
 });

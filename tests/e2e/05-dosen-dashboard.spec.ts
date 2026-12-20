@@ -1,11 +1,8 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { AssignmentStatus, PrismaClient, Role, SubmissionType } from "@prisma/client";
 import { requireTestDatabaseUrl } from "../../apps/frontend/src/server/config/database-url";
-import { FIXTURE_PASSWORD } from "../../scripts/e2e-seed";
+import { createRows, deleteRows, FIXTURE_PASSWORD, updateRows } from "../../scripts/test-fixtures";
 
 test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
-  let prisma: PrismaClient;
-  const createdClasses: string[] = [];
   const createdUsers: string[] = [];
   let reviewPath = "";
   let newTaskPath = "";
@@ -44,94 +41,101 @@ test.describe("Dashboard dosen: alur dan isolasi tampilan", () => {
   const noOverflow = (page: Page) =>
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-  test.beforeAll(async () => {
-    const url = requireTestDatabaseUrl(process.env.TEST_DATABASE_URL);
-    prisma = new PrismaClient({ datasources: { db: { url } } });
-    const { passwordHash } = await prisma.user.findUniqueOrThrow({
-      where: { email: "dosen_a@test.local" },
-    });
-    const ids: Record<string, string> = {};
-    for (const [email, role, name] of [
-      [teacherEmail, Role.DOSEN, "Dosen Tampilan"],
-      [studentEmail, Role.MAHASISWA, "Sinta Maharani"],
-      [emptyTeacherEmail, Role.DOSEN, "Pengguna Tanpa Data"],
-      [emptyStudentEmail, Role.MAHASISWA, "Pengguna Tanpa Data"],
-    ] as const) {
-      const user = await prisma.user.create({ data: { email, role, name, passwordHash } });
-      createdUsers.push(user.id);
-      ids[email] = user.id;
-    }
+  test.beforeAll(() => {
+    requireTestDatabaseUrl(process.env.TEST_DATABASE_URL);
     const suffix = stamp.toString(36);
-    for (const [index, className, studentName] of [
-      [0, "Analisis dan Perancangan Sistem", "Nadia Putri"],
-      [1, "Basis Data dan Manajemen Informasi", "Raka Pratama"],
-    ] as const) {
-      const cls = await prisma.class.create({
-        data: {
-          name: className,
-          subject: index ? "Sistem Informasi · Kelas B" : "Rekayasa Perangkat Lunak · Kelas A",
-          dosenId: ids[teacherEmail],
-          enrollmentKey: `UI-${suffix}-${index}`,
+    const users = [
+      ["teacher", teacherEmail, "DOSEN", "Dosen Tampilan"],
+      ["student", studentEmail, "MAHASISWA", "Sinta Maharani"],
+      ["emptyTeacher", emptyTeacherEmail, "DOSEN", "Pengguna Tanpa Data"],
+      ["emptyStudent", emptyStudentEmail, "MAHASISWA", "Pengguna Tanpa Data"],
+      ["student0", `dashboard-${suffix}-0@test.local`, "MAHASISWA", "Nadia Putri"],
+      ["student1", `dashboard-${suffix}-1@test.local`, "MAHASISWA", "Raka Pratama"],
+    ] as const;
+    const classes = [
+      {
+        name: "Analisis dan Perancangan Sistem",
+        subject: "Rekayasa Perangkat Lunak · Kelas A",
+        task: "Analisis Kebutuhan Sistem Perpustakaan",
+      },
+      {
+        name: "Basis Data dan Manajemen Informasi",
+        subject: "Sistem Informasi · Kelas B",
+        task: "Normalisasi dan Perancangan Basis Data",
+      },
+    ];
+    const dueDate = new Date(Date.now() + 604800000).toISOString();
+
+    const ids = createRows([
+      ...users.map(([ref, email, role, name]) => ({
+        ref,
+        model: "User",
+        values: { email, role, name, password: FIXTURE_PASSWORD },
+      })),
+      ...classes.flatMap((c, i) => [
+        {
+          ref: `class${i}`,
+          model: "Class",
+          values: {
+            name: c.name,
+            subject: c.subject,
+            dosenId: "$ref:teacher",
+            enrollmentKey: `UI-${suffix}-${i}`,
+          },
         },
-      });
-      createdClasses.push(cls.id);
-      const student = await prisma.user.create({
-        data: {
-          email: `dashboard-${suffix}-${index}@test.local`,
-          name: studentName,
-          role: Role.MAHASISWA,
-          passwordHash,
+        {
+          model: "Enrollment",
+          values: { classId: `$ref:class${i}`, mahasiswaId: `$ref:student${i}` },
         },
-      });
-      createdUsers.push(student.id);
-      await prisma.enrollment.create({ data: { classId: cls.id, userId: student.id } });
-      const assignment = await prisma.assignment.create({
-        data: {
-          title: index
-            ? "Normalisasi dan Perancangan Basis Data"
-            : "Analisis Kebutuhan Sistem Perpustakaan",
-          instructions:
-            "Uraikan analisis Anda dan sertakan alasan untuk setiap keputusan perancangan.",
-          classId: cls.id,
-          status: AssignmentStatus.PUBLISHED,
-          submissionType: SubmissionType.TEXT,
-          dueDate: new Date(Date.now() + 604800000),
+        {
+          ref: `task${i}`,
+          model: "Assignment",
+          values: {
+            title: c.task,
+            instructions:
+              "Uraikan analisis Anda dan sertakan alasan untuk setiap keputusan perancangan.",
+            classId: `$ref:class${i}`,
+            status: "PUBLISHED",
+            submissionType: "TEXT",
+            dueDate,
+          },
         },
-      });
-      const submission = await prisma.submission.create({
-        data: { assignmentId: assignment.id, userId: student.id },
-      });
-      const version = await prisma.submissionVersion.create({
-        data: {
-          submissionId: submission.id,
-          versionNumber: 1,
-          type: SubmissionType.TEXT,
-          content:
-            "Analisis kebutuhan sistem: pengelolaan koleksi, peminjaman, dan laporan transaksi.",
+        {
+          ref: `submission${i}`,
+          model: "Submission",
+          values: { assignmentId: `$ref:task${i}`, mahasiswaId: `$ref:student${i}` },
         },
-      });
-      await prisma.submission.update({
-        where: { id: submission.id },
-        data: { activeVersionId: version.id },
-      });
-      if (index === 0) {
-        reviewPath = `/classes/${cls.id}/assignments/${assignment.id}/submissions/${submission.id}`;
-        newTaskPath = `/classes/${cls.id}/assignments/new`;
-        openTaskTitle = assignment.title;
-        // Mahasiswa fixture terdaftar di kelas ini tetapi belum mengumpulkan.
-        await prisma.enrollment.create({ data: { classId: cls.id, userId: ids[studentEmail] } });
-      }
+        {
+          ref: `version${i}`,
+          model: "SubmissionVersion",
+          values: {
+            submissionId: `$ref:submission${i}`,
+            versionNumber: 1,
+            type: "TEXT",
+            content:
+              "Analisis kebutuhan sistem: pengelolaan koleksi, peminjaman, dan laporan transaksi.",
+          },
+        },
+      ]),
+      // Mahasiswa fixture terdaftar di kelas pertama tetapi belum mengumpulkan.
+      { model: "Enrollment", values: { classId: "$ref:class0", mahasiswaId: "$ref:student" } },
+    ]);
+    for (const i of [0, 1]) {
+      updateRows(
+        "Submission",
+        { id: ids[`submission${i}`] },
+        { activeVersionId: ids[`version${i}`] },
+      );
     }
+    createdUsers.push(...users.map(([ref]) => ids[ref] as string));
+    reviewPath = `/classes/${ids.class0}/assignments/${ids.task0}/submissions/${ids.submission0}`;
+    newTaskPath = `/classes/${ids.class0}/assignments/new`;
+    openTaskTitle = classes[0]?.task ?? "";
   });
 
-  test.afterAll(async () => {
-    if (!prisma) return;
-    try {
-      await prisma.class.deleteMany({ where: { id: { in: createdClasses } } });
-      await prisma.user.deleteMany({ where: { id: { in: createdUsers } } });
-    } finally {
-      await prisma.$disconnect();
-    }
+  test.afterAll(() => {
+    // Classes, assignments and submissions belong to these users and are removed with them.
+    if (createdUsers.length) deleteRows("User", { id: createdUsers });
   });
 
   test("antrean perlu dinilai membawa dosen ke review jawaban dalam satu klik", async ({

@@ -1,196 +1,107 @@
-import { AssignmentStatus, ClassRole, PrismaClient, Role, SubmissionType } from "@prisma/client";
-import bcrypt from "bcryptjs";
-import { requireTestDatabaseUrl } from "../apps/frontend/src/server/config/database-url.js";
+import { createRows, deleteRows, FIXTURE_PASSWORD } from "./test-fixtures.js";
 
-export const FIXTURE_PASSWORD = "Password123!";
+export { FIXTURE_PASSWORD };
 
-export interface FixtureData {
-  dosenA: { id: string; email: string; name: string };
-  dosenB: { id: string; email: string; name: string };
-  mahasiswaA: { id: string; email: string; name: string };
-  mahasiswaB: { id: string; email: string; name: string };
-  asistenA: { id: string; email: string; name: string };
-  classA: { id: string; name: string; enrollmentKey: string };
-  classB: { id: string; name: string; enrollmentKey: string };
-  assignmentA1: { id: string; title: string };
-}
+const USERS = [
+  ["dosenA", "dosen_a@test.local", "Dr. Dosen A, M.Kom.", "DOSEN"],
+  ["dosenB", "dosen_b@test.local", "Prof. Dosen B, Ph.D.", "DOSEN"],
+  ["mahasiswaA", "mhs_a@test.local", "Mahasiswa A Pratama", "MAHASISWA"],
+  ["mahasiswaB", "mhs_b@test.local", "Mahasiswa B Santoso", "MAHASISWA"],
+  ["asistenA", "asisten_a@test.local", "Asisten A Wijaya", "MAHASISWA"],
+] as const;
 
-export async function seedE2EFixtures(prisma: PrismaClient): Promise<FixtureData> {
-  const passwordHash = await bcrypt.hash(FIXTURE_PASSWORD, 6);
+/**
+ * Deterministic accounts, classes and one published assignment for the E2E specs.
+ * Earlier fixture users are removed first; their classes and work go with them (cascade).
+ */
+export function seedE2EFixtures(): void {
+  deleteRows("User", { email: USERS.map(([, email]) => email) });
 
-  // Clean previous test data if any
-  const testEmails = [
-    "dosen_a@test.local",
-    "dosen_b@test.local",
-    "mhs_a@test.local",
-    "mhs_b@test.local",
-    "asisten_a@test.local",
-  ];
-
-  await prisma.user.deleteMany({
-    where: { email: { in: testEmails } },
-  });
-
-  // 1. Create Users
-  const dosenA = await prisma.user.create({
-    data: {
-      name: "Dr. Dosen A, M.Kom.",
-      email: "dosen_a@test.local",
-      passwordHash,
-      role: Role.DOSEN,
-    },
-  });
-
-  const dosenB = await prisma.user.create({
-    data: {
-      name: "Prof. Dosen B, Ph.D.",
-      email: "dosen_b@test.local",
-      passwordHash,
-      role: Role.DOSEN,
-    },
-  });
-
-  const mahasiswaA = await prisma.user.create({
-    data: {
-      name: "Mahasiswa A Pratama",
-      email: "mhs_a@test.local",
-      passwordHash,
-      role: Role.MAHASISWA,
-    },
-  });
-
-  const mahasiswaB = await prisma.user.create({
-    data: {
-      name: "Mahasiswa B Santoso",
-      email: "mhs_b@test.local",
-      passwordHash,
-      role: Role.MAHASISWA,
-    },
-  });
-
-  const asistenA = await prisma.user.create({
-    data: {
-      name: "Asisten A Wijaya",
-      email: "asisten_a@test.local",
-      passwordHash,
-      role: Role.MAHASISWA,
-    },
-  });
-
-  // 2. Create Classes
-  const classA = await prisma.class.create({
-    data: {
-      name: "Rekayasa Perangkat Lunak A",
-      subject: "RPL-2026",
-      description: "Kelas RPL Tahun Ajaran 2026/2027",
-      enrollmentKey: "KEY-RPLA",
-      dosenId: dosenA.id,
-    },
-  });
-
-  const classB = await prisma.class.create({
-    data: {
-      name: "Basis Data B",
-      subject: "BD-2026",
-      description: "Kelas Basis Data Lanjut",
-      enrollmentKey: "KEY-BDB",
-      dosenId: dosenB.id,
-    },
-  });
-
-  // 3. Enrollments
-  await prisma.enrollment.create({
-    data: {
-      classId: classA.id,
-      userId: mahasiswaA.id,
-      role: ClassRole.STUDENT,
-    },
-  });
-
-  await prisma.enrollment.create({
-    data: {
-      classId: classA.id,
-      userId: asistenA.id,
-      role: ClassRole.ASSISTANT,
-    },
-  });
-
-  await prisma.enrollment.create({
-    data: {
-      classId: classB.id,
-      userId: mahasiswaB.id,
-      role: ClassRole.STUDENT,
-    },
-  });
-
-  // 4. Initial Rubric & Assignment for Class A
-  const rubricA = await prisma.rubric.create({
-    data: {
-      title: "Rubrik Penilaian Analisis Perangkat Lunak",
-      classId: classA.id,
-      createdById: dosenA.id,
-      criteria: {
-        create: [
-          {
-            label: "Ketepatan Analisis",
-            description: "Analisis use-case dan kebutuhan sistem lengkap",
-            maxScore: 60,
-            weight: 60,
-            answerKey:
-              "Sistem harus memuat identifikasi aktor, functional requirement, dan use case diagram.",
-          },
-          {
-            label: "Kualitas Penjelasan",
-            description: "Bahasa terstruktur dan disertai contoh kasus nyata",
-            maxScore: 40,
-            weight: 40,
-            material: "Gunakan pedoman penulisan dokumen SRS IEEE 830.",
-          },
-        ],
+  const dueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  createRows([
+    ...USERS.map(([ref, email, name, role]) => ({
+      ref,
+      model: "User",
+      values: { email, name, role, password: FIXTURE_PASSWORD },
+    })),
+    {
+      ref: "classA",
+      model: "Class",
+      values: {
+        name: "Rekayasa Perangkat Lunak A",
+        subject: "RPL-2026",
+        description: "Kelas RPL Tahun Ajaran 2026/2027",
+        enrollmentKey: "KEY-RPLA",
+        dosenId: "$ref:dosenA",
       },
     },
-  });
-
-  const dueDate = new Date();
-  dueDate.setDate(dueDate.getDate() + 7);
-
-  const assignmentA1 = await prisma.assignment.create({
-    data: {
-      title: "Tugas 1: Spesifikasi Kebutuhan Perangkat Lunak",
-      instructions: "Uraikan kebutuhan fungsional dan non-fungsional aplikasi web e-learning.",
-      submissionType: SubmissionType.ANY,
-      dueDate,
-      maxScore: 100,
-      status: AssignmentStatus.PUBLISHED,
-      classId: classA.id,
-      rubricId: rubricA.id,
+    {
+      ref: "classB",
+      model: "Class",
+      values: {
+        name: "Basis Data B",
+        subject: "BD-2026",
+        description: "Kelas Basis Data Lanjut",
+        enrollmentKey: "KEY-BDB",
+        dosenId: "$ref:dosenB",
+      },
     },
-  });
-
-  return {
-    dosenA: { id: dosenA.id, email: dosenA.email, name: dosenA.name },
-    dosenB: { id: dosenB.id, email: dosenB.email, name: dosenB.name },
-    mahasiswaA: { id: mahasiswaA.id, email: mahasiswaA.email, name: mahasiswaA.name },
-    mahasiswaB: { id: mahasiswaB.id, email: mahasiswaB.email, name: mahasiswaB.name },
-    asistenA: { id: asistenA.id, email: asistenA.email, name: asistenA.name },
-    classA: { id: classA.id, name: classA.name, enrollmentKey: classA.enrollmentKey },
-    classB: { id: classB.id, name: classB.name, enrollmentKey: classB.enrollmentKey },
-    assignmentA1: { id: assignmentA1.id, title: assignmentA1.title },
-  };
-}
-
-// Standalone execution
-if (process.argv[1] && process.argv[1].includes("e2e-seed")) {
-  const url = requireTestDatabaseUrl(process.env.TEST_DATABASE_URL || process.env.DATABASE_URL);
-  const prisma = new PrismaClient({ datasources: { db: { url } } });
-  seedE2EFixtures(prisma)
-    .then((data) => {
-      console.log("[e2e-seed] Fixtures seeded successfully:", JSON.stringify(data, null, 2));
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error("[e2e-seed] Error seeding fixtures:", err);
-      process.exit(1);
-    })
-    .finally(() => prisma.$disconnect());
+    {
+      model: "Enrollment",
+      values: { classId: "$ref:classA", mahasiswaId: "$ref:mahasiswaA", role: "STUDENT" },
+    },
+    {
+      model: "Enrollment",
+      values: { classId: "$ref:classA", mahasiswaId: "$ref:asistenA", role: "ASSISTANT" },
+    },
+    {
+      model: "Enrollment",
+      values: { classId: "$ref:classB", mahasiswaId: "$ref:mahasiswaB", role: "STUDENT" },
+    },
+    {
+      ref: "rubricA",
+      model: "Rubric",
+      values: {
+        title: "Rubrik Penilaian Analisis Perangkat Lunak",
+        classId: "$ref:classA",
+        createdById: "$ref:dosenA",
+      },
+    },
+    {
+      model: "RubricCriterion",
+      values: {
+        rubricId: "$ref:rubricA",
+        label: "Ketepatan Analisis",
+        description: "Analisis use-case dan kebutuhan sistem lengkap",
+        maxScore: 60,
+        weight: 60,
+        answerKey:
+          "Sistem harus memuat identifikasi aktor, functional requirement, dan use case diagram.",
+      },
+    },
+    {
+      model: "RubricCriterion",
+      values: {
+        rubricId: "$ref:rubricA",
+        label: "Kualitas Penjelasan",
+        description: "Bahasa terstruktur dan disertai contoh kasus nyata",
+        maxScore: 40,
+        weight: 40,
+        material: "Gunakan pedoman penulisan dokumen SRS IEEE 830.",
+      },
+    },
+    {
+      model: "Assignment",
+      values: {
+        title: "Tugas 1: Spesifikasi Kebutuhan Perangkat Lunak",
+        instructions: "Uraikan kebutuhan fungsional dan non-fungsional aplikasi web e-learning.",
+        submissionType: "ANY",
+        dueDate,
+        maxScore: 100,
+        status: "PUBLISHED",
+        classId: "$ref:classA",
+        rubricId: "$ref:rubricA",
+      },
+    },
+  ]);
 }

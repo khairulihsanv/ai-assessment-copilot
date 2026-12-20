@@ -15,7 +15,6 @@ import { type ChildProcess, execSync, spawn, spawnSync } from "node:child_proces
 import crypto from "node:crypto";
 import net from "node:net";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
 import { requireTestDatabaseUrl } from "../apps/frontend/src/server/config/database-url.js";
 import { startAiStubServer } from "./ai-stub-server.js";
 import { seedE2EFixtures } from "./e2e-seed.js";
@@ -137,13 +136,8 @@ async function main() {
 
   // 5. Seed Database Fixtures
   console.log("[Harness] Seeding deterministic fixtures into isolated test DB...");
-  const prisma = new PrismaClient({ datasources: { db: { url: testDbUrl } } });
-  try {
-    await seedE2EFixtures(prisma);
-    console.log("[Harness] Fixtures seeded successfully.");
-  } finally {
-    await prisma.$disconnect();
-  }
+  seedE2EFixtures();
+  console.log("[Harness] Fixtures seeded successfully.");
 
   // Lifecycle variables for guaranteed cleanup
   let aiStubServer: { close: () => void } | null = null;

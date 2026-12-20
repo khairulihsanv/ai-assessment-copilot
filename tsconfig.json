@@ -11,5 +11,5 @@
       "@/*": ["./apps/frontend/src/*"]
     }
   },
-  "include": ["tests/**/*.ts", "prisma/**/*.ts", "scripts/**/*.ts"]
+  "include": ["tests/**/*.ts", "scripts/**/*.ts"]
 }
