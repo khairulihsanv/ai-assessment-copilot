@@ -22,6 +22,7 @@ import os
 import re
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.config import settings
@@ -78,6 +79,36 @@ MAX_REFERENCE_BLOCKS = 5
 # With a token budget the lecturer's reference documents get a smaller share of the prompt.
 BUDGETED_REFERENCE_BLOCKS = 3
 BUDGETED_REFERENCE_CHARS = 800
+
+
+@dataclass(frozen=True)
+class RubricDetail:
+    """How much of the rubric, answer keys and reference documents goes into one prompt.
+
+    The student's answer is read in passes, but this part is repeated in every prompt. A long
+    rubric can fill the whole token budget by itself, so it is condensed step by step.
+    """
+
+    name: str
+    description_chars: int
+    key_chars: int
+    material_chars: int
+    instructions_chars: int
+    reference_blocks: int
+    reference_chars: int
+
+
+RUBRIC_DETAIL_LEVELS = (
+    RubricDetail("full", 800, 1500, 1200, 3000, MAX_REFERENCE_BLOCKS, 1200),
+    RubricDetail("condensed", 300, 600, 400, 1200, 2, 400),
+    RubricDetail("minimal", 120, 250, 0, 500, 0, 0),
+)
+# The fixed part of a prompt may take at most this share of the budget; the rest is for the answer.
+RUBRIC_MAX_BUDGET_SHARE = 0.6
+RUBRIC_CONDENSED_NOTE = (
+    "Rubrik, kunci jawaban, dan dokumen acuan diringkas agar muat dalam kuota model. "
+    "Periksa kriteria yang kunci jawabannya panjang secara manual."
+)
 MAX_EVIDENCE_PER_CRITERION = 3
 MIN_QUOTE_CHARS = 8
 CONFIDENCE_LEVELS = ("high", "medium", "low")
@@ -165,6 +196,16 @@ def _clip(text: str | None, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + " …"
 
 
+def _reference_text(reference_blocks: list[dict[str, Any]] | None, detail: RubricDetail) -> str:
+    if not reference_blocks or not detail.reference_blocks:
+        return ""
+    refs = []
+    for i, ref in enumerate(reference_blocks[: detail.reference_blocks], start=1):
+        name = ref.get("documentName") or "Dokumen acuan"
+        refs.append(f"[Acuan {i} — {name}]\n{_clip(ref.get('rawText') or ref.get('text'), detail.reference_chars)}")
+    return "\nDOKUMEN ACUAN DOSEN:\n" + "\n\n".join(refs) + "\n"
+
+
 def build_user_prompt(
     assignment_title: str,
     assignment_instructions: str,
@@ -174,8 +215,7 @@ def build_user_prompt(
     by_criterion: dict[str, list[dict[str, Any]]],
     reference_blocks: list[dict[str, Any]] | None = None,
     total_passages: int | None = None,
-    reference_limit: int = MAX_REFERENCE_BLOCKS,
-    reference_chars: int = 1200,
+    detail: RubricDetail = RUBRIC_DETAIL_LEVELS[0],
 ) -> str:
     crit_lines = []
     for idx, c in enumerate(criteria, start=1):
@@ -185,24 +225,18 @@ def build_user_prompt(
             f"   Bobot: {c.get('weight', 0)} | Skor maks: {c.get('maxScore', 0)}",
         ]
         if c.get("description"):
-            block.append(f"   Deskripsi: {_clip(c['description'], 800)}")
+            block.append(f"   Deskripsi: {_clip(c['description'], detail.description_chars)}")
         key = c.get("expectedAnswer") or c.get("answerKey")
         if key:
-            block.append(f"   Kunci jawaban: {_clip(key, 1500)}")
-        if c.get("material"):
-            block.append(f"   Materi: {_clip(c['material'], 1200)}")
+            block.append(f"   Kunci jawaban: {_clip(key, detail.key_chars)}")
+        if c.get("material") and detail.material_chars:
+            block.append(f"   Materi: {_clip(c['material'], detail.material_chars)}")
         candidates = [r["passageId"] for r in by_criterion.get(c["id"], [])]
         if candidates:
             block.append(f"   Kandidat passage relevan: {', '.join(candidates)}")
         crit_lines.append("\n".join(block))
 
-    ref_text = ""
-    if reference_blocks:
-        refs = []
-        for i, ref in enumerate(reference_blocks[:reference_limit], start=1):
-            name = ref.get("documentName") or "Dokumen acuan"
-            refs.append(f"[Acuan {i} — {name}]\n{_clip(ref.get('rawText') or ref.get('text'), reference_chars)}")
-        ref_text = "\nDOKUMEN ACUAN DOSEN:\n" + "\n\n".join(refs) + "\n"
+    ref_text = _reference_text(reference_blocks, detail)
 
     passage_text = "\n".join(f"[{p['id']}] {p['text']}" for p in passages) or "(jawaban kosong)"
     if total_passages and total_passages > len(passages):
@@ -213,7 +247,7 @@ def build_user_prompt(
 
     return f"""TUGAS: {assignment_title}
 INSTRUKSI TUGAS:
-{_clip(assignment_instructions, 3000)}
+{_clip(assignment_instructions, detail.instructions_chars)}
 
 SKOR MAKSIMAL TUGAS: {max_score}
 
@@ -236,8 +270,7 @@ def build_followup_prompt(
     passages: list[dict[str, Any]],
     pass_number: int,
     reference_blocks: list[dict[str, Any]] | None = None,
-    reference_limit: int = BUDGETED_REFERENCE_BLOCKS,
-    reference_chars: int = BUDGETED_REFERENCE_CHARS,
+    detail: RubricDetail = RUBRIC_DETAIL_LEVELS[0],
 ) -> str:
     """A later reading pass: the draft so far plus a part of the answer the model has not seen.
 
@@ -253,10 +286,10 @@ def build_followup_prompt(
             f"   Bobot: {c.get('weight', 0)} | Skor maks: {c.get('maxScore', 0)}",
         ]
         if c.get("description"):
-            block.append(f"   Deskripsi: {_clip(c['description'], 500)}")
+            block.append(f"   Deskripsi: {_clip(c['description'], min(500, detail.description_chars))}")
         key = c.get("expectedAnswer") or c.get("answerKey")
         if key:
-            block.append(f"   Kunci jawaban: {_clip(key, 900)}")
+            block.append(f"   Kunci jawaban: {_clip(key, min(900, detail.key_chars))}")
         block.append(
             f"   DRAF SEMENTARA: skor {d.get('score', 0)} (keyakinan {d.get('confidence', 'low')}). "
             f"Alasan: {_clip(d.get('reasoning'), 280) or '-'}"
@@ -265,13 +298,7 @@ def build_followup_prompt(
             block.append(f"   Bukti yang sudah ada: “{_clip(q, 160)}”")
         crit_lines.append("\n".join(block))
 
-    ref_text = ""
-    if reference_blocks:
-        refs = []
-        for i, ref in enumerate(reference_blocks[:reference_limit], start=1):
-            name = ref.get("documentName") or "Dokumen acuan"
-            refs.append(f"[Acuan {i} — {name}]\n{_clip(ref.get('rawText') or ref.get('text'), reference_chars)}")
-        ref_text = "\nDOKUMEN ACUAN DOSEN:\n" + "\n\n".join(refs) + "\n"
+    ref_text = _reference_text(reference_blocks, detail)
 
     passage_text = "\n".join(f"[{p['id']}] {p['text']}" for p in passages)
 
@@ -532,6 +559,28 @@ def _mock_llm_result(
 # ---------------------------------------------------------------------------
 
 
+def rubric_detail_levels(budgeted: bool) -> tuple[RubricDetail, ...]:
+    """Detail levels to try, most detailed first. With a token budget even the first one sends fewer references."""
+    if not budgeted:
+        return RUBRIC_DETAIL_LEVELS
+    first = replace(
+        RUBRIC_DETAIL_LEVELS[0], reference_blocks=BUDGETED_REFERENCE_BLOCKS, reference_chars=BUDGETED_REFERENCE_CHARS
+    )
+    return (first, *RUBRIC_DETAIL_LEVELS[1:])
+
+
+def choose_rubric_detail(
+    levels: tuple[RubricDetail, ...], render_fixed: Callable[[RubricDetail], str], budget: int | None
+) -> int:
+    """Index of the most detailed level whose prompt without the answer leaves room for the answer."""
+    if budget is None:
+        return 0
+    for i, detail in enumerate(levels):
+        if estimate_tokens(render_fixed(detail)) <= budget * RUBRIC_MAX_BUDGET_SHARE:
+            return i
+    return len(levels) - 1
+
+
 def estimate_tokens(text: str) -> int:
     return math.ceil(len(text or "") / CHARS_PER_TOKEN)
 
@@ -731,7 +780,23 @@ def _merge_followup(
     return merged_response, feedback_source
 
 
-def _flag_for_review(per_criterion: list[dict[str, Any]], manipulation: bool, condensed_criteria: set[str]) -> None:
+def clipped_criteria(criteria: list[dict[str, Any]], detail: RubricDetail) -> set[str]:
+    """Criteria whose description, answer key or material did not fit at this detail level."""
+    limits = (
+        ("description", detail.description_chars),
+        ("expectedAnswer", detail.key_chars),
+        ("answerKey", detail.key_chars),
+        ("material", detail.material_chars),
+    )
+    return {c["id"] for c in criteria if any(len((c.get(k) or "").strip()) > n for k, n in limits)}
+
+
+def _flag_for_review(
+    per_criterion: list[dict[str, Any]],
+    manipulation: bool,
+    condensed_criteria: set[str],
+    rubric_clipped: set[str] = frozenset(),
+) -> None:
     """Mark criteria the lecturer must check by hand, with the reason in front of the reasoning."""
     for pc in per_criterion:
         notes = [
@@ -739,6 +804,7 @@ def _flag_for_review(per_criterion: list[dict[str, Any]], manipulation: bool, co
             for n, on in (
                 (MANIPULATION_NOTE, manipulation),
                 (CONDENSED_NOTE, pc["criterionId"] in condensed_criteria),
+                (RUBRIC_CONDENSED_NOTE, pc["criterionId"] in rubric_clipped),
             )
             if on
         ]
@@ -789,11 +855,9 @@ async def evaluate_submission(
     all_prompt_passages = [{"id": p["id"], "text": prompt_text(p)} for p in passages]
 
     budget = prompt_token_budget(len(criteria))
-    ref_limit, ref_chars = (
-        (BUDGETED_REFERENCE_BLOCKS, BUDGETED_REFERENCE_CHARS) if budget else (MAX_REFERENCE_BLOCKS, 1200)
-    )
+    levels = rubric_detail_levels(budgeted=budget is not None)
 
-    def render(selected: list[dict[str, Any]]) -> str:
+    def render_at(detail: RubricDetail, selected: list[dict[str, Any]]) -> str:
         return SYSTEM_PROMPT + build_user_prompt(
             assignment_title=assignment_title,
             assignment_instructions=assignment_instructions,
@@ -803,9 +867,13 @@ async def evaluate_submission(
             by_criterion=by_criterion,
             reference_blocks=evidence_blocks,
             total_passages=len(all_prompt_passages),
-            reference_limit=ref_limit,
-            reference_chars=ref_chars,
+            detail=detail,
         )
+
+    level = choose_rubric_detail(levels, lambda d: render_at(d, []), budget)
+
+    def render(selected: list[dict[str, Any]]) -> str:
+        return render_at(levels[level], selected)
 
     manipulation = find_manipulation(text)
     mock = os.getenv("TEST_MOCK_LLM") == "true"
@@ -830,12 +898,16 @@ async def evaluate_submission(
             llm_result = await llm_client.chat_json(SYSTEM_PROMPT, user_prompt, RESPONSE_SCHEMA)
             break
         except LLMUnavailableError as exc:
-            # The provider counts tokens differently from our estimate: send fewer passages.
+            # The provider counts tokens differently from our estimate: send fewer passages,
+            # then condense the rubric part, before giving up.
             if exc.too_large and shrinks < TOO_LARGE_RETRIES and len(prompt_passages) > 1:
                 shrinks += 1
                 budget = max(
                     MIN_PROMPT_TOKENS // 2, int(estimate_tokens(SYSTEM_PROMPT + user_prompt) * TOO_LARGE_SHRINK)
                 )
+                continue
+            if exc.too_large and level < len(levels) - 1:
+                level += 1
                 continue
             raise EvaluationFailedError(str(exc)) from exc
     account(llm_result, user_prompt)
@@ -870,8 +942,7 @@ async def evaluate_submission(
                 passages=selected,
                 pass_number=n,
                 reference_blocks=evidence_blocks,
-                reference_limit=ref_limit,
-                reference_chars=ref_chars,
+                detail=levels[level],
             )
 
         batch = take_next_batch(remaining, render_followup, budget)
@@ -911,7 +982,9 @@ async def evaluate_submission(
         cid for cid, ranked in by_criterion.items() if any(r["passageId"] not in sent_ids for r in ranked)
     }
     condensed = len(sent_ids) < len(all_prompt_passages)
-    _flag_for_review(response["perCriterion"], bool(manipulation), condensed_criteria)
+    # Only a condensed level is news to the lecturer; the full level has always clipped very long keys.
+    rubric_clipped = clipped_criteria(criteria, levels[level]) if level > 0 else set()
+    _flag_for_review(response["perCriterion"], bool(manipulation), condensed_criteria, rubric_clipped)
 
     evaluator_config = {
         "provider": llm_result.provider,
@@ -938,6 +1011,7 @@ async def evaluate_submission(
         "promptTokensEstimate": max(prompt_estimates),
         "promptTokenBudget": budget,
         "promptShrinks": shrinks,
+        "rubricDetail": levels[level].name,
         "suspectedManipulation": manipulation,
     }
     evaluator_config["criteriaNeedingReview"] = sum(1 for pc in response["perCriterion"] if pc["needsReview"])

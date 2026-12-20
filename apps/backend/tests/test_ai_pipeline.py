@@ -26,7 +26,13 @@ from app.security.tokens import create_access_token
 from app.services import grading_jobs, llm_client
 from app.services.ai.common import status_error
 from app.services.anonymizer import anonymize_text, masked_quote_to_regex
-from app.services.evaluator_service import EvaluationFailedError, evaluate_submission
+from app.services.evaluator_service import (
+    RUBRIC_CONDENSED_NOTE,
+    RUBRIC_DETAIL_LEVELS,
+    EvaluationFailedError,
+    choose_rubric_detail,
+    evaluate_submission,
+)
 from app.services.evidence_service import PASSAGE_MAX_CHARS, split_passages
 from app.services.llm_client import LLMResult, parse_json_object
 
@@ -956,6 +962,77 @@ async def test_prompt_too_large_for_provider_is_retried_shorter(monkeypatch):
     assert len(prompts) == 2
     assert len(prompts[1]) < len(prompts[0])
     assert result["evaluatorConfig"]["promptShrinks"] == 1
+
+
+LONG_KEY = "Kunci jawaban rinci tentang normalisasi dan bentuk normal kedua. " * 40
+LONG_CRITERIA = [
+    {**c, "description": "Uraian kriteria yang sangat panjang. " * 40, "answerKey": LONG_KEY, "material": LONG_KEY}
+    for c in CRITERIA
+]
+
+
+@pytest.mark.asyncio
+async def test_long_rubric_is_condensed_to_leave_room_for_the_answer(monkeypatch):
+    monkeypatch.setenv("TEST_MOCK_LLM", "false")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_MAX_PROMPT_TOKENS", None)
+    captured: dict = {}
+    monkeypatch.setattr(llm_client, "chat_json", _fake_llm(captured))
+
+    result = await evaluate_submission("Laporan", "Jelaskan normalisasi. " * 200, 100.0, LONG_CRITERIA, ANSWER)
+
+    config = result["evaluatorConfig"]
+    assert config["rubricDetail"] != "full"
+    assert config["promptTokensEstimate"] <= config["promptTokenBudget"]
+    assert LONG_KEY.strip() not in captured["user"]  # clipped, not sent whole
+    assert "Normalisasi bertujuan mengurangi redundansi data." in captured["user"]
+    for pc in result["response"]["perCriterion"]:
+        assert pc["needsReview"] is True
+        assert pc["reasoning"].startswith(RUBRIC_CONDENSED_NOTE)
+
+
+@pytest.mark.asyncio
+async def test_too_large_with_one_passage_condenses_the_rubric_before_failing(monkeypatch):
+    monkeypatch.setenv("TEST_MOCK_LLM", "false")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    # Our estimate says the full rubric fits; the provider disagrees twice.
+    monkeypatch.setattr(settings, "LLM_MAX_PROMPT_TOKENS", 100_000)
+    prompts: list[str] = []
+    ok = _fake_llm({})
+
+    async def picky(system, user, schema=None):
+        prompts.append(user)
+        if len(prompts) <= 2:
+            raise llm_client.LLMUnavailableError("Groq: HTTP 413", too_large=True)
+        return await ok(system, user, schema)
+
+    monkeypatch.setattr(llm_client, "chat_json", picky)
+
+    result = await evaluate_submission("Tugas", "x", 100.0, LONG_CRITERIA, "Normalisasi mengurangi redundansi data.")
+
+    assert len(prompts) == 3
+    assert len(prompts[2]) < len(prompts[1]) < len(prompts[0])
+    assert result["evaluatorConfig"]["rubricDetail"] == "minimal"
+
+
+@pytest.mark.asyncio
+async def test_too_large_at_minimal_detail_fails_without_a_score(monkeypatch):
+    monkeypatch.setenv("TEST_MOCK_LLM", "false")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_MAX_PROMPT_TOKENS", None)
+
+    async def always_too_large(system, user, schema=None):
+        raise llm_client.LLMUnavailableError("Groq: HTTP 413", too_large=True)
+
+    monkeypatch.setattr(llm_client, "chat_json", always_too_large)
+
+    with pytest.raises(EvaluationFailedError):
+        await evaluate_submission("Tugas", "x", 100.0, LONG_CRITERIA, "Normalisasi mengurangi redundansi data.")
+
+
+def test_rubric_detail_without_budget_is_always_full():
+    assert choose_rubric_detail(RUBRIC_DETAIL_LEVELS, lambda d: "x" * 10**6, None) == 0
+    assert choose_rubric_detail(RUBRIC_DETAIL_LEVELS, lambda d: "x" * 10**6, 1000) == len(RUBRIC_DETAIL_LEVELS) - 1
 
 
 def test_groq_reasoning_effort_only_for_reasoning_models(monkeypatch):
