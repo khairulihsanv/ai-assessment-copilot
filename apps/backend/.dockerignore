@@ -10,10 +10,8 @@ venv/
 .env.*
 !.env.example
 storage/
-src/
 node_modules/
 package.json
-tsconfig.json
 # Tests, local benchmarks and coverage are not needed to run the API.
 tests/
 .coverage
