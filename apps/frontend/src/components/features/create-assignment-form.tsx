@@ -29,6 +29,28 @@ interface RubricItem {
   }>;
 }
 
+interface SelectOption {
+  value: string;
+  label: string;
+}
+
+// Base UI's Select shows the raw value in the trigger unless the root gets `items`.
+export const SUBMISSION_TYPE_ITEMS: SelectOption[] = [
+  { value: "ANY", label: "Teks atau file" },
+  { value: "PDF", label: "PDF (.pdf)" },
+  { value: "DOCX", label: "Word (.docx)" },
+  { value: "TEXT", label: "Teks langsung" },
+];
+
+const NO_RUBRIC = "none";
+
+export function rubricSelectItems(rubrics: RubricItem[]): SelectOption[] {
+  return [
+    { value: NO_RUBRIC, label: "Tanpa rubrik" },
+    ...rubrics.map((r) => ({ value: r.id, label: `${r.title} (${r.criteria.length} kriteria)` })),
+  ];
+}
+
 interface CreateAssignmentFormProps {
   classId: string;
   className: string;
@@ -39,6 +61,7 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rubricItems = rubricSelectItems(rubrics);
 
   // Set default due date to 7 days in future at 23:59
   const defaultDueDate = new Date();
@@ -166,6 +189,7 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
           <div className="space-y-1.5">
             <Label htmlFor="submissionType">Format jawaban</Label>
             <Select
+              items={SUBMISSION_TYPE_ITEMS}
               value={formData.submissionType}
               onValueChange={(val) => setFormData({ ...formData, submissionType: val ?? "ANY" })}
             >
@@ -173,10 +197,11 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
                 <SelectValue placeholder="Pilih format" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ANY">Teks atau file</SelectItem>
-                <SelectItem value="PDF">PDF (.pdf)</SelectItem>
-                <SelectItem value="DOCX">Word (.docx)</SelectItem>
-                <SelectItem value="TEXT">Teks langsung</SelectItem>
+                {SUBMISSION_TYPE_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -222,19 +247,19 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
               </Link>
             </div>
             <Select
-              value={formData.rubricId || "none"}
+              items={rubricItems}
+              value={formData.rubricId || NO_RUBRIC}
               onValueChange={(val) =>
-                setFormData({ ...formData, rubricId: val === "none" ? "" : (val ?? "") })
+                setFormData({ ...formData, rubricId: val === NO_RUBRIC ? "" : (val ?? "") })
               }
             >
               <SelectTrigger id="rubricSelect" aria-describedby="rubric-hint" className="w-full">
                 <SelectValue placeholder="Pilih rubrik" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">Tanpa rubrik</SelectItem>
-                {rubrics.map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {r.title} ({r.criteria.length} kriteria)
+                {rubricItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
                   </SelectItem>
                 ))}
               </SelectContent>
