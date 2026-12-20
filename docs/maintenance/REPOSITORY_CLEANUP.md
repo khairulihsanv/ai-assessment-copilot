@@ -23,34 +23,33 @@ Pemeriksaan setelahnya:
 - `npm audit --omit=dev`: 0 kerentanan.
 - `tsc --noEmit`, biome, vitest, dan `next build` lulus (lihat `docs/testing/TEST_RESULTS.md`).
 
+## Pembaruan 2026-12-20: B1 dan B2 selesai (disetujui pemilik)
+
+### B1. Backend TypeScript lama — selesai
+
+Dihapus: `apps/backend/src/` (32 berkas), `apps/backend/tsconfig.json`, `apps/backend/tests/classes.test.ts`, `tests/access-control.test.ts`, `tests/read-queries-contracts.test.ts`, `tests/mocks/empty.ts`, `scripts/test-ai-grading.ts`, alias `@huggingface/transformers` di `vitest.config.ts`, dan baris `.dockerignore` terkait. Vitest turun dari 106 ke 86 tes; yang hilang menguji kode mati. Aturan akses backend yang berjalan tetap dites di pytest.
+
+### B2. Prisma — selesai
+
+Prisma ternyata masih dipakai untuk data uji, jadi tidak bisa langsung dihapus. Penggantinya:
+- `apps/backend/scripts/test_fixtures.py`: CLI kecil (`create`, `select`, `update`, `delete`, input JSON lewat stdin) di atas model SQLAlchemy backend. Hanya jalan pada `TEST_DATABASE_URL` lokal (host `localhost`/`127.0.0.1`/`postgres`) yang nama databasenya mengandung `test`.
+- `scripts/test-fixtures.ts`: pembungkus TypeScript (`createRows`, `selectRows`, `updateRows`, `deleteRows`).
+- Dipakai oleh `scripts/e2e-seed.ts`, `tests/e2e/05-dosen-dashboard.spec.ts`, `tests/authorization.integration.test.ts`, dan `scripts/verify-real-ai.ts`.
+
+Dihapus: `prisma/` (skema, migrasi lama, seed), `scripts/verify-db-access.ts`, `scripts/test-db-server.ts`, `scripts/test-protocol-filter.ts`, `apps/backend/seed_e2e_fixtures.py`, dependensi `@prisma/client`, `prisma`, `bcryptjs`, `@types/bcryptjs`, `@electric-sql/pglite*`, dan langkah CI `npx prisma generate`.
+
+Temuan saat port: tes integrasi otorisasi menangkap race condition pada rilis nilai. Dua `POST /submissions/{id}/finalize` bersamaan bisa menghasilkan dua GradeRevision RELEASED. Diperbaiki dengan mengunci baris submission (`SELECT … FOR UPDATE`) di `finalize_grade` dan `revert_finalize_grade`.
+
+Bukti: pytest 343 lulus, mypy bersih, vitest 86 lulus, tes integrasi 12/12 (5 kali berturut-turut), `verify-real-ai --contract-only` PASS, E2E 31 lulus + 2 gagal yang sudah ada sebelumnya (tema pengaturan dan angka nol analitik di `05-dosen-dashboard.spec.ts`).
+
+### Pemeriksaan CI diperluas
+
+- Python di-format dengan `ruff format`; CI menjalankan `ruff check .` dan `ruff format --check .` untuk seluruh backend (kecuali `alembic/versions`) serta skrip Python di root.
+- Biome memeriksa seluruh repo (`biome check .`, mengikuti `.gitignore`), dan `tsconfig.json` root (skrip + tes) ikut di-typecheck.
+
 ## B. Usulan — MENUNGGU PERSETUJUAN PEMILIK sebelum dihapus
 
 Folder besar dan dokumen tidak dihapus tanpa izin. Urutan di bawah aman dikerjakan satu per satu, masing-masing satu PR.
-
-### B1. Backend TypeScript lama `apps/backend/src/` (32 berkas, 260 KB)
-
-- **Status:** backend produksi adalah FastAPI (`apps/backend/app`). `apps/backend/package.json` hanya menjalankan Python.
-- **Masih dirujuk oleh:**
-  - `tests/access-control.test.ts` dan `tests/read-queries-contracts.test.ts`. Keduanya menguji backend lama ini, bukan yang berjalan. Aturan akses yang sebenarnya sudah dites di `apps/backend/tests/test_security_session5.py` (36 rute) dan `test_access_control.py`.
-  - `scripts/test-ai-grading.ts`
-  - alias `@huggingface/transformers` di `vitest.config.ts`
-  - baris `src/` di `apps/backend/.dockerignore`
-  - pengecualian `apps/backend/**` di `.dockerignore` root
-- **Usulan:** hapus `apps/backend/src/`, kedua tes lama, `scripts/test-ai-grading.ts`, alias vitest dan baris `.dockerignore` terkait dalam satu PR. Jumlah tes vitest akan turun; itu bukan regresi karena yang dihapus menguji kode mati.
-
-### B2. Prisma: `prisma/`, `@prisma/client`, `prisma`, `bcryptjs`
-
-- **Status:** skema database dikelola Alembic. Prisma hanya dipakai untuk:
-  - mengisi data E2E: `scripts/run-e2e-harness.ts` → `scripts/e2e-seed.ts`, dipakai `tests/e2e/*`
-  - `tests/authorization.integration.test.ts`
-  - skrip `verify-db-access.ts`, `verify-real-ai.ts`
-  - langkah CI `npx prisma generate`
-- **Risiko kalau langsung dihapus:** E2E dan tes integrasi berhenti jalan.
-- **Usulan:**
-  1. Pindahkan seed E2E ke Python. `apps/backend/seed_e2e_fixtures.py` sudah ada tetapi belum dipakai dan belum mencakup semua fixture `e2e-seed.ts`.
-  2. Harness memanggil `python seed_e2e_fixtures.py`.
-  3. Hapus `prisma/`, dependensi Prisma/`bcryptjs`, langkah CI dan skrip yang memakai Prisma.
-  4. Kemudian hapus `seed_e2e_fixtures.py` lama atau ganti dengan versi baru.
 
 ### B3. Ekstraksi teks di frontend: `apps/frontend/src/server/ai/extract-text.ts` + `mammoth`, `pdf-parse`
 
@@ -62,7 +61,7 @@ Folder besar dan dokumen tidak dihapus tanpa izin. Urutan di bawah aman dikerjak
 | Skrip | Status | Usulan |
 |---|---|---|
 | `benchmark_ollama.js`, `diagnosis.js`, `ollama-smoke.ts` | Hanya dirujuk `docs/ollama_benchmark_report.md` dan dokumen implementasi lama | Pindah ke `docs/archive/` atau hapus bersama laporan benchmark |
-| `setup-wsl-postgres.sh`, `wsl-pg-proxy.ts`, `test-db-server.ts`, `test-protocol-filter.ts` | Alat dev WSL lama; disebut dokumen, tidak dipakai CI/`package.json` | Tanya pemilik: masih dipakai di Windows? |
+| `setup-wsl-postgres.sh`, `wsl-pg-proxy.ts` | Alat dev WSL lama; disebut dokumen, tidak dipakai CI/`package.json` | Tanya pemilik: masih dipakai di Windows? |
 | `verify_persistence.py`, `verify_restore.py` | Bukti backup/restore dan persistensi volume (bernilai untuk ops). Memakai `psycopg2` dengan URL lokal | **Pertahankan**; pindah ke `deploy/` dan rujuk dari `docs/devops/ROLLBACK.md` |
 | `smoke-flow.mjs` | Dirujuk README | Pertahankan |
 
