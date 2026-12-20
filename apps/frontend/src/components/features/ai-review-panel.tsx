@@ -107,6 +107,8 @@ interface AIReviewPanelProps {
   pageCount?: number | null;
   pages?: SubmissionPageItem[];
   rubricCriteria?: RubricCriterion[];
+  /** The AI drafted this rubric because the assignment had none; the lecturer has not edited it yet. */
+  rubricAIGenerated?: boolean;
   initialAIEvaluation?: AIEvaluation | null;
   initialGrade?: {
     finalScore: number;
@@ -219,6 +221,7 @@ export function AIReviewPanel({
   isEdited = false,
   pages = [],
   rubricCriteria = [],
+  rubricAIGenerated = false,
   initialAIEvaluation,
   initialGrade,
 }: AIReviewPanelProps) {
@@ -598,29 +601,28 @@ export function AIReviewPanel({
                 </p>
               )}
             </div>
-            {hasRubric &&
-              (grading ? (
-                <button
-                  type="button"
-                  onClick={cancelGrading}
-                  className="min-h-10 rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted"
-                >
-                  Batalkan
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => runAI()}
-                  className={cn(
-                    "min-h-10 rounded-lg px-4 text-sm font-semibold",
-                    evaluation
-                      ? "border border-border hover:bg-muted"
-                      : "bg-primary text-primary-foreground hover:bg-primary/90",
-                  )}
-                >
-                  {evaluation ? "Jalankan ulang AI" : "Jalankan AI"}
-                </button>
-              ))}
+            {grading ? (
+              <button
+                type="button"
+                onClick={cancelGrading}
+                className="min-h-10 rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted"
+              >
+                Batalkan
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => runAI()}
+                className={cn(
+                  "min-h-10 rounded-lg px-4 text-sm font-semibold",
+                  evaluation
+                    ? "border border-border hover:bg-muted"
+                    : "bg-primary text-primary-foreground hover:bg-primary/90",
+                )}
+              >
+                {evaluation ? "Jalankan ulang AI" : "Jalankan AI"}
+              </button>
+            )}
           </div>
 
           {grading && currentStep && (
@@ -738,6 +740,18 @@ export function AIReviewPanel({
               <h2 id="criteria-heading" className="text-base font-semibold">
                 Penilaian per kriteria
               </h2>
+              {rubricAIGenerated && (
+                <p className="w-full text-xs text-muted-foreground sm:order-last">
+                  Rubrik disusun AI dari instruksi tugas karena tugas belum punya rubrik. Semua
+                  mahasiswa dinilai dengan kriteria yang sama.{" "}
+                  <a
+                    href={`/classes/${classId}/rubrics`}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Periksa atau ubah rubrik
+                  </a>
+                </p>
+              )}
               {aiCount > 0 && (
                 <button
                   type="button"
@@ -941,11 +955,12 @@ export function AIReviewPanel({
           <section className="rounded-xl border border-warning-border bg-warning-bg p-4 text-sm text-warning-fg">
             <p className="font-medium">Tugas ini belum memakai rubrik.</p>
             <p className="mt-1">
-              Draf AI memerlukan rubrik. Beri nilai total secara manual, atau{" "}
+              Jalankan AI: AI menyusun draf rubrik dari instruksi tugas lalu menilai dengan rubrik
+              itu. Agar hasil lebih konsisten, isi kunci jawaban dan rubrik di{" "}
               <a href={`/classes/${classId}/rubrics`} className="underline underline-offset-4">
-                kelola rubrik kelas
+                rubrik kelas
               </a>
-              .
+              . Anda juga dapat memberi nilai total secara manual.
             </p>
           </section>
         )}

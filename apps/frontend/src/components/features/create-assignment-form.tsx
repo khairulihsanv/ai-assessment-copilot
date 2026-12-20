@@ -240,7 +240,8 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
               </SelectContent>
             </Select>
             <p id="rubric-hint" className="text-small text-muted-foreground">
-              Tanpa rubrik, AI tidak menyusun draf dan Anda menilai sendiri.
+              Opsional. Tanpa rubrik, AI menyusun draf rubrik dari instruksi tugas saat menilai.
+              Agar hasil lebih konsisten, isi kunci jawaban dan rubrik.
             </p>
           </div>
         </div>

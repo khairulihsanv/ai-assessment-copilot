@@ -1032,6 +1032,7 @@ def get_submission_detail(
         rubric_data = {
             "id": sub.assignment.rubric.id,
             "title": sub.assignment.rubric.title,
+            "aiGenerated": bool(sub.assignment.rubric.aiGenerated),
             "criteria": [
                 {
                     "id": cr.id,
