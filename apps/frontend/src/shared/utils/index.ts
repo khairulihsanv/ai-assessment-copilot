@@ -16,6 +16,7 @@ export {
   toDateTimeLocalValue,
   truncateText,
 } from "./format";
+export { answerHelpQuestion, GRADE_REPLY, type HelpAnswer } from "./help-answer";
 export {
   oldestPending,
   type ReviewableSubmission,
