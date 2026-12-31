@@ -315,23 +315,34 @@ function DosenWork({
                       className="border-b border-border last:border-b-0 hover:bg-muted/50 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1.5 max-md:px-4 max-md:py-3"
                     >
                       <td className="px-4 py-3 font-medium max-md:w-full max-md:p-0">{name}</td>
-                      <td className="px-4 py-3 text-muted-foreground max-md:p-0">
-                        {version?.type === "TEXT" || !version?.fileName ? "Teks" : version.fileName}
+                      <td className="max-w-[220px] px-4 py-3 text-muted-foreground sm:max-w-[260px] max-md:max-w-[65%] max-md:p-0">
+                        <span
+                          className="block truncate"
+                          title={
+                            version?.type === "TEXT" || !version?.fileName
+                              ? "Teks"
+                              : version.fileName
+                          }
+                        >
+                          {version?.type === "TEXT" || !version?.fileName
+                            ? "Teks"
+                            : version.fileName}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 tabular-nums max-md:p-0">
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums max-md:p-0">
                         {formatRelativeTime(sub.createdAt)}
                         {late && <span className="block text-small text-danger-fg">terlambat</span>}
                       </td>
-                      <td className="px-4 py-3 max-md:p-0">
+                      <td className="whitespace-nowrap px-4 py-3 max-md:p-0">
                         <StatusBadge sub={sub} />
                       </td>
-                      <td className="px-4 py-3 text-right max-md:ml-auto max-md:p-0">
+                      <td className="w-px whitespace-nowrap px-4 py-3 text-right max-md:ml-auto max-md:w-auto max-md:shrink-0 max-md:p-0">
                         <Link
                           href={reviewHref(sub.id)}
                           aria-label={`${released ? "Lihat nilai" : "Tinjau jawaban"} ${name}`}
                           className={cn(
                             buttonVariants({ variant: "outline", size: "sm" }),
-                            "pointer-coarse:h-11",
+                            "shrink-0 whitespace-nowrap pointer-coarse:h-11",
                           )}
                         >
                           {released ? "Lihat nilai" : "Tinjau"}
