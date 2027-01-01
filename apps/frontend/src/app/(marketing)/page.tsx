@@ -20,7 +20,7 @@ const FAQ = [
   },
   {
     q: "Format jawaban apa yang diterima?",
-    a: "Jawaban yang ditulis langsung, dokumen PDF atau DOCX, atau foto lembar jawaban.",
+    a: "Dosen menentukan format tugas. Pilihannya meliputi teks langsung, foto lembar jawaban, dan dokumen PDF, DOCX, atau PPTX.",
   },
   {
     q: "Kalau draf AI gagal?",

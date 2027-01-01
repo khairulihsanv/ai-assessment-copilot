@@ -17,6 +17,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { dateTimeLocalToISO, toDateTimeLocalValue } from "@/shared/utils";
 import { getErrorMessage } from "@/shared/utils/api-error";
+import { DOCUMENT_FORMATS, FORMAT_LABEL } from "@/shared/utils/submission-format";
 
 interface RubricItem {
   id: string;
@@ -174,8 +175,11 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ANY">Teks atau file</SelectItem>
-                <SelectItem value="PDF">PDF (.pdf)</SelectItem>
-                <SelectItem value="DOCX">Word (.docx)</SelectItem>
+                {DOCUMENT_FORMATS.map((kind) => (
+                  <SelectItem key={kind} value={kind}>
+                    {FORMAT_LABEL[kind]} (.{kind.toLowerCase()})
+                  </SelectItem>
+                ))}
                 <SelectItem value="TEXT">Teks langsung</SelectItem>
               </SelectContent>
             </Select>
