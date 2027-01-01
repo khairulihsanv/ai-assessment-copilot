@@ -11,7 +11,11 @@ export default async function AssignmentsPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const res = await fetchFromBackend("/assignments-overview", {
+  const res = await fetchFromBackend<
+    Pick<React.ComponentProps<typeof AssignmentsView>, "classes" | "rubrics" | "enrollments"> & {
+      role: string;
+    }
+  >("/assignments-overview", {
     userId: session.user.id,
     role: session.user.role,
   });
@@ -26,8 +30,8 @@ export default async function AssignmentsPage() {
     return (
       <AssignmentsView
         userRole="DOSEN"
-        classes={data.classes as React.ComponentProps<typeof AssignmentsView>["classes"]}
-        rubrics={data.rubrics as React.ComponentProps<typeof AssignmentsView>["rubrics"]}
+        classes={data.classes}
+        rubrics={data.rubrics}
         userId={session.user.id}
       />
     );

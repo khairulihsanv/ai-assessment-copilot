@@ -13,6 +13,32 @@ interface SubmissionReviewPageProps {
   }>;
 }
 
+type ReviewProps = React.ComponentProps<typeof AIReviewPanel>;
+interface SubmissionDetail {
+  id: string;
+  assignmentId: string;
+  user: { name: string };
+  activeVersionId: string | null;
+  releasedGradeId: string | null;
+  assignment: {
+    title: string;
+    maxScore: number;
+    classId: string;
+    class: { dosenId: string };
+    rubric: { id: string; criteria: ReviewProps["rubricCriteria"]; aiGenerated: boolean } | null;
+  };
+  versions: (Pick<
+    ReviewProps,
+    "fileName" | "fileUrl" | "rawOcrText" | "isEdited" | "ocrStatus" | "pageCount" | "pages"
+  > & { id: string; versionNumber: number; type: string; content: string | null })[];
+  evaluations: (NonNullable<ReviewProps["initialAIEvaluation"]> & { versionId: string })[];
+  grades: (NonNullable<ReviewProps["initialGrade"]> & {
+    id: string;
+    versionId: string;
+    status: string;
+  })[];
+}
+
 export const metadata = { title: "Tinjau jawaban" };
 
 export default async function SubmissionReviewPage({ params }: SubmissionReviewPageProps) {
@@ -23,7 +49,7 @@ export default async function SubmissionReviewPage({ params }: SubmissionReviewP
 
   const { classId, assignmentId, submissionId } = await params;
 
-  const res = await fetchFromBackend(`/submissions/${submissionId}`, {
+  const res = await fetchFromBackend<SubmissionDetail>(`/submissions/${submissionId}`, {
     userId: session.user.id,
     role: session.user.role,
   });
@@ -49,20 +75,18 @@ export default async function SubmissionReviewPage({ params }: SubmissionReviewP
     redirect(`/classes/${classId}/assignments/${assignmentId}`);
   }
 
-  const activeVersion = submission.versions.find((v: any) => v.id === submission.activeVersionId);
+  const activeVersion = submission.versions.find((v) => v.id === submission.activeVersionId);
   if (!activeVersion) notFound();
-  const initialAIEvaluation = submission.evaluations.find(
-    (e: any) => e.versionId === activeVersion?.id,
-  );
+  const initialAIEvaluation = submission.evaluations.find((e) => e.versionId === activeVersion.id);
   const initialGrade = submission.grades.find(
-    (g: any) =>
+    (g) =>
       g.id === submission.releasedGradeId &&
       g.versionId === activeVersion.id &&
       g.status === "RELEASED",
   );
 
   // Prepare text content
-  const displayContent = activeVersion?.content || "";
+  const displayContent = activeVersion.content || "";
 
   return (
     <div className="space-y-5">
@@ -94,25 +118,18 @@ export default async function SubmissionReviewPage({ params }: SubmissionReviewP
         assignmentTitle={submission.assignment.title}
         maxScore={submission.assignment.maxScore}
         studentName={submission.user.name}
-        submissionType={activeVersion?.type || "ANY"}
+        submissionType={activeVersion.type || "ANY"}
         submissionContent={displayContent}
-        fileName={activeVersion?.fileName || ""}
-        fileUrl={activeVersion?.fileUrl || ""}
-        rawOcrText={activeVersion?.rawOcrText || null}
-        isEdited={Boolean(activeVersion?.isEdited)}
-        ocrStatus={activeVersion?.ocrStatus || null}
-        pageCount={activeVersion?.pageCount || activeVersion?.pages?.length || 0}
-        pages={activeVersion?.pages || []}
+        fileName={activeVersion.fileName || ""}
+        fileUrl={activeVersion.fileUrl || ""}
+        rawOcrText={activeVersion.rawOcrText || null}
+        isEdited={Boolean(activeVersion.isEdited)}
+        ocrStatus={activeVersion.ocrStatus || null}
+        pageCount={activeVersion.pageCount || activeVersion.pages?.length || 0}
+        pages={activeVersion.pages || []}
         rubricCriteria={submission.assignment.rubric?.criteria}
         rubricAIGenerated={Boolean(submission.assignment.rubric?.aiGenerated)}
-        initialAIEvaluation={
-          initialAIEvaluation
-            ? {
-                ...initialAIEvaluation,
-                suggestedTotalScore: initialAIEvaluation.suggestedTotalScore ?? 0,
-              }
-            : null
-        }
+        initialAIEvaluation={initialAIEvaluation ?? null}
         initialGrade={initialGrade || null}
       />
     </div>

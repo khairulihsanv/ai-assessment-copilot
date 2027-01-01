@@ -33,7 +33,7 @@ interface Criterion {
   materialEmbedding?: unknown | null;
 }
 
-interface RubricItem {
+export interface RubricItem {
   id: string;
   title: string;
   createdAt: Date | string;

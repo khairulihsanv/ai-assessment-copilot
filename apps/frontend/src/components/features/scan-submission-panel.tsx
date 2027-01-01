@@ -1182,7 +1182,7 @@ export function ScanSubmissionPanel({
   );
 }
 
-function loggerError(...args: any[]) {
+function loggerError(...args: unknown[]) {
   if (process.env.NODE_ENV !== "production") {
     console.error(...args);
   }
