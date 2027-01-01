@@ -1,5 +1,7 @@
 """The AI drafts a rubric when the lecturer left it empty (rubric optional, grading still consistent)."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from app.models.models import Assignment, Rubric
@@ -23,7 +25,7 @@ def _assignment_without_rubric(client, dosen):
         json={
             "title": "Normalisasi",
             "instructions": "Jelaskan tujuan normalisasi dan bentuk normal kedua.",
-            "dueDate": "2026-12-31T23:59:59Z",
+            "dueDate": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
             "maxScore": 100.0,
             "status": "PUBLISHED",
         },
