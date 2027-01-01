@@ -445,6 +445,7 @@ def get_assignment_detail(
         "dueDate": a.dueDate.isoformat() if a.dueDate else None,
         "maxScore": a.maxScore,
         "allowLateSubmission": a.allowLateSubmission,
+        "allowScan": a.allowScan,
         "status": a.status.value if hasattr(a.status, "value") else str(a.status),
         "createdAt": a.createdAt.isoformat() if a.createdAt else None,
         "classId": a.classId,

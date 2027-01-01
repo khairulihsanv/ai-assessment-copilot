@@ -142,12 +142,15 @@ def extract_text_from_pptx(content: bytes) -> str:
         prs = pptx.Presentation(io.BytesIO(content))
         slides_text: list[str] = []
         for i, slide in enumerate(prs.slides):
-            slide_texts = []
+            slide_texts: list[str] = []
             for shape in slide.shapes:
-                if shape.has_text_frame:
-                    for paragraph in shape.text_frame.paragraphs:
-                        if paragraph.text.strip():
-                            slide_texts.append(paragraph.text.strip())
+                if shape.has_table:
+                    for row in shape.table.rows:
+                        cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                        if cells:
+                            slide_texts.append(" | ".join(cells))
+                elif shape.has_text_frame:
+                    slide_texts.extend(p.text.strip() for p in shape.text_frame.paragraphs if p.text.strip())
             if slide_texts:
                 slides_text.append(f"[Slide {i + 1}]\n" + "\n".join(slide_texts))
         extracted = "\n\n".join(slides_text).strip()
