@@ -321,3 +321,18 @@ Status: **selesai untuk semua yang bisa dikerjakan dari kode.** SEC-01 (rotasi k
 ## Langkah pertama Sesi 6
 
 Mulai sesuai dokumen Word. Bila pemilik menyetujui B1–B7, kerjakan penghapusan itu lebih dulu dalam commit terpisah.
+
+## 2027-01-02 — Pratinjau peran dan pengujian berkas
+
+Branch feat/preview-peran dari origin/master 3665754 di worktree terpisah. Branch lokal ai/sesi-3 berisi perubahan pengguna dan berbeda dari versi produksi. Pemeriksaan HTTP sebelumnya untuk /, /login, /register dan /health mendapat 200. Login produksi masih menawarkan pengisian akun demo saat pemeriksaan.
+
+- 94e8887 mengubah halaman login, register, beranda dan menambah components/role-previews.tsx di apps/frontend/src. Pratinjau memakai data contoh tanpa sesi. Pilihan peran pendaftaran tetap ada. playwright.config.ts dan tests/e2e/07-preview.spec.ts memeriksa desktop dan ponsel.
+- 82766cc memperbarui tenggat statis yang sudah lewat di apps/backend/tests/test_evaluation_and_grading.py dan test_rubric_drafter.py. Tidak ada perubahan aturan produksi, data, seed atau kata sandi.
+- PASS lokal untuk npm ci --offline, npm run build -w packages/contracts, npm run typecheck -w apps/frontend, npx tsc --noEmit -p tsconfig.json, npx vitest run (84), npm run build -w apps/frontend dan playwright test 07-preview.spec.ts (6/6). Kedua tombol ditemukan pada tiga HTML hasil build. Tidak ada string kredensial demo pada 97 berkas JS statis.
+- PASS untuk git diff --check dan biome check pada enam file yang diubah. FAIL untuk biome check apps/frontend pada checkout Windows karena format CRLF termasuk components.json. Pemeriksaan tanpa formatter mencatat delapan peringatan. File lain tidak diformat ulang.
+- BLOCKED untuk Python Windows (Application Control). Pengganti berupa Docker dengan sumber baca-saja, STORAGE_DIR sementara dan PostgreSQL 16 pgvector terisolasi preview_test. Uji awal pytest gagal karena direktori penyimpanan, kemudian 350 lulus dan 6 gagal (tenggat dan boto3). Setelah perbaikan dan pemasangan boto3 sesuai requirements, python -m pytest -q lulus 356 dengan 54 peringatan. PASS mypy app --config-file mypy.ini (65 file) serta ruff check dan ruff format --check pada kedua tes. Kontainer database sementara sudah dihentikan.
+- PASS terbatas pada ekstraksi lokal satu jawaban sintetis melalui extract_text_from_buffer untuk DOCX, PDF teks dan PPTX (tambahan label slide). Fungsi endpoint ekstraksi dosen menerima PPTX dan menolak ekstensi PPT. Validasi unggahan mahasiswa menolak keduanya dengan HTTP 400. Tidak menguji isi biner PPT lama.
+- PARTIAL untuk scan_pipeline.read_image (JPG, PNG) dan read_pdf (scan, teks). RapidOCR membaca kedua baris cetak. Contoh gambar memakai baris baru tanpa titik di akhir baris pertama. Belum ada tolok ukur akurasi atau pengujian tulisan tangan.
+- PARTIAL untuk evaluate_submission melalui Ollama lokal qwen2.5:7b dan nomic-embed-text tanpa mock. Teks DOCX dan PDF identik diuji sekali, lalu teks PPTX dan hasil OCR. Ketiga draf selesai dengan kutipan. Usulan skor 7/10, 7/10 dan 5/10. Model mengabaikan contoh pada baris kedua OCR. Satu sampel tidak membuktikan penyebab atau akurasi. Dosen tetap menentukan nilai akhir. Uji model terpisah dari DB sehingga pencatatan penggunaan gagal. Tes API dan finalisasi memakai model simulasi.
+- NOT TESTED untuk deploy, penilaian produksi, model vision, dan alur penuh model nyata hingga rilis. Tidak ada permintaan tulis ke aplikasi produksi. Penghapusan opsi dari UI tidak membatalkan kata sandi lama.
+- Langkah berikutnya setelah meninjau CI dan preview PR ialah menguji variasi pemisahan baris dengan rubrik yang sama serta scan tulisan tangan berizin di lingkungan tes.
