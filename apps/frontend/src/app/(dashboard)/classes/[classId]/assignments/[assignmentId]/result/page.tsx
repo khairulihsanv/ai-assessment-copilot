@@ -27,6 +27,24 @@ interface FinalCriterion {
   finalFeedback?: string | null;
 }
 
+interface AssignmentResult {
+  submission: {
+    assignment: {
+      title: string;
+      maxScore: number;
+      class: { name: string; dosen: { name: string } };
+      rubric: { criteria: PublicCriterion[] } | null;
+    };
+  } | null;
+  grade: {
+    criteria: FinalCriterion[] | null;
+    finalScore: number;
+    finalFeedback: string | null;
+    createdAt: string;
+    isAIAssisted: boolean;
+  } | null;
+}
+
 export const metadata = { title: "Hasil penilaian" };
 
 export default async function AssignmentResultPage({ params }: ResultPageProps) {
@@ -34,10 +52,13 @@ export default async function AssignmentResultPage({ params }: ResultPageProps) 
   if (!session?.user) redirect("/login");
 
   const { classId, assignmentId } = await params;
-  const res = await fetchFromBackend(`/classes/${classId}/assignments/${assignmentId}/result`, {
-    userId: session.user.id,
-    role: session.user.role,
-  });
+  const res = await fetchFromBackend<AssignmentResult>(
+    `/classes/${classId}/assignments/${assignmentId}/result`,
+    {
+      userId: session.user.id,
+      role: session.user.role,
+    },
+  );
   if (res.status === 403) notFound();
   if (!res.ok) redirect(`/classes/${classId}/assignments/${assignmentId}`);
 
@@ -47,7 +68,7 @@ export default async function AssignmentResultPage({ params }: ResultPageProps) 
   const assignment = submission.assignment;
   const rubricCriteria: PublicCriterion[] = assignment.rubric?.criteria ?? [];
   const finalById = new Map<string, FinalCriterion>(
-    ((grade.criteria ?? []) as FinalCriterion[]).map((c) => [c.criterionId, c]),
+    (grade.criteria ?? []).map((c) => [c.criterionId, c]),
   );
   const rows: CriterionResult[] = rubricCriteria.flatMap((c) => {
     const final = finalById.get(c.id);

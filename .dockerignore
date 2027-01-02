@@ -23,3 +23,8 @@ storage/
 # The Python backend is built from its own folder; the frontend image only needs its npm manifest for the workspace install.
 apps/backend/**
 !apps/backend/package.json
+
+# Local Git worktrees
+/.claude/worktrees/
+/.preview-work/
+/.worktrees/

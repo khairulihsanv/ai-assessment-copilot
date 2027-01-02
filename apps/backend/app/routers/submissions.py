@@ -8,6 +8,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import (
@@ -258,7 +259,7 @@ async def ocr_scan_preview(
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
-    if not assignment.allowScan and assignment.submissionType not in (SubmissionType.ANY, SubmissionType.SCAN):
+    if not _accepts_scan(assignment):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Fitur scan tidak diizinkan untuk penugasan ini oleh dosen. Penugasan tidak mengizinkan pengumpulan berbasis scan.",
@@ -604,7 +605,7 @@ async def _parse_submission_request(request: Request, user_id: str, assignment_i
 
 async def _prepare_scan(assignment: Assignment, sub: _SubmissionForm, assignment_id: str) -> _PreparedVersion:
     """PATH A: a multi-page scan, confirmed page by page by the student."""
-    if not assignment.allowScan and assignment.submissionType not in (SubmissionType.ANY, SubmissionType.SCAN):
+    if not _accepts_scan(assignment):
         raise _bad_request("Penugasan ini tidak mengizinkan pengumpulan via Scan/Foto.")
     if not sub.pages_meta or len(sub.pages_meta) == 0:
         raise _bad_request("Metadata halaman scan kosong atau tidak valid.")
@@ -667,19 +668,31 @@ async def _prepare_scan(assignment: Assignment, sub: _SubmissionForm, assignment
     return prepared
 
 
+DOCUMENT_MIME = {
+    SubmissionType.PDF: "application/pdf",
+    SubmissionType.DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    SubmissionType.PPTX: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
+
+
+def _accepts_scan(assignment: Assignment) -> bool:
+    return bool(assignment.allowScan) and assignment.submissionType in (
+        SubmissionType.ANY,
+        SubmissionType.PDF,
+        SubmissionType.SCAN,
+    )
+
+
 def _document_type(assignment: Assignment, file_bytes: bytes, filename: str | None) -> SubmissionType:
     if len(file_bytes) == 0:
         raise _bad_request("File yang diunggah kosong")
     if len(file_bytes) > _max_upload_bytes():
         raise _bad_request(f"Ukuran file melebihi batas maksimum {settings.MAX_FILE_SIZE_MB}MB")
 
-    lower = filename.lower() if filename else ""
-    if lower.endswith(".pdf"):
-        sub_type = SubmissionType.PDF
-    elif lower.endswith(".docx"):
-        sub_type = SubmissionType.DOCX
-    else:
-        raise _bad_request("Format file tidak didukung. Harap unggah file .pdf atau .docx")
+    extension = Path(filename or "").suffix[1:].upper()
+    sub_type = next((kind for kind in DOCUMENT_MIME if kind.value == extension), None)
+    if sub_type is None:
+        raise _bad_request("Format file tidak didukung. Harap unggah file .pdf, .docx atau .pptx")
 
     if assignment.submissionType == SubmissionType.TEXT:
         raise _bad_request("Tugas ini hanya menerima pengumpulan jawaban teks")
@@ -717,7 +730,7 @@ async def _extract_document_text(prepared: _PreparedVersion, file_bytes: bytes) 
 
 
 async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_bytes: bytes) -> _PreparedVersion:
-    """PATH B: a single PDF or DOCX file."""
+    """PATH B: a single PDF, DOCX or PPTX file."""
     prepared = _PreparedVersion(type=_document_type(assignment, file_bytes, sub.filename), content="")
     await _extract_document_text(prepared, file_bytes)
 
@@ -734,8 +747,10 @@ async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_b
             prepared.ocr_status = "SUCCESS"
             prepared.page_count = len(prepared.scanned_pdf_pages)
         else:
+
             def _count_pdf_pages(raw: bytes) -> int:
                 import io
+
                 from pypdf import PdfReader
 
                 return max(1, len(PdfReader(io.BytesIO(raw)).pages))
@@ -762,10 +777,8 @@ def _prepare_text(assignment: Assignment, content: str | None) -> _PreparedVersi
     """PATH C: an answer typed in the browser."""
     if not content or not content.strip():
         raise _bad_request("Harap unggah file atau masukkan teks jawaban")
-    if assignment.submissionType == SubmissionType.PDF:
-        raise _bad_request("Tugas ini memerlukan pengumpulan berupa file PDF")
-    if assignment.submissionType == SubmissionType.DOCX:
-        raise _bad_request("Tugas ini memerlukan pengumpulan berupa file DOCX")
+    if assignment.submissionType not in (SubmissionType.TEXT, SubmissionType.ANY):
+        raise _bad_request(f"Tugas ini memerlukan pengumpulan berupa file {assignment.submissionType.value}")
     if len(content.encode("utf-8")) > 10 * 1024 * 1024:
         raise _bad_request("Ukuran teks jawaban melebihi batas maksimum 10MB")
     return _PreparedVersion(type=SubmissionType.TEXT, content=content.strip())
@@ -1708,7 +1721,7 @@ def revert_finalize_grade(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    # Locked like finalize_grade, so a withdrawal and a release cannot both pass the check.
+    # Older clients may still request withdrawal. Check ownership before returning the conflict.
     sub = db.query(Submission).filter(Submission.id == submission_id).with_for_update().first()
     if not sub or sub.assignment.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
@@ -1720,21 +1733,6 @@ def revert_finalize_grade(
         status_code=status.HTTP_409_CONFLICT,
         detail="Nilai yang sudah dirilis bersifat final dan tidak dapat ditarik kembali.",
     )
-
-    curr_grade = (
-        db.query(GradeRevision)
-        .filter(GradeRevision.id == req.expectedReleasedGradeId, GradeRevision.submissionId == submission_id)
-        .first()
-    )
-    if curr_grade:
-        curr_grade.status = "WITHDRAWN"
-        if req.reason:
-            curr_grade.changeReason = req.reason
-
-    sub.releasedGradeId = None
-    db.commit()
-
-    return {"success": True, "message": "Nilai berhasil ditarik kembali"}
 
 
 @submissions_router.get("/submissions/{submission_id}/file")
@@ -1770,11 +1768,7 @@ def download_submission_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File tidak ditemukan")
 
     file_bytes = storage.get_sync(ver.fileUrl)
-    media_type = (
-        "application/pdf"
-        if ver.type in (SubmissionType.PDF, SubmissionType.SCAN)
-        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    )
+    media_type = DOCUMENT_MIME.get(SubmissionType(ver.type), "application/pdf")
 
     return Response(
         content=file_bytes,

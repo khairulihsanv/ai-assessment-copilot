@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { cn, formatDateTime, formatRelativeTime, formatScore } from "@/shared/utils";
+import { FORMAT_LABEL, type SubmissionFormat } from "@/shared/utils/submission-format";
 
 export interface ClassTask {
   id: string;
   title: string;
-  submissionType: "TEXT" | "PDF" | "DOCX" | "ANY";
+  submissionType: SubmissionFormat;
   dueDate: string | Date;
   maxScore: number;
   submissions: {
@@ -15,13 +16,6 @@ export interface ClassTask {
     grades?: { finalScore: number }[];
   }[];
 }
-
-const FORMAT_LABEL: Record<ClassTask["submissionType"], string> = {
-  ANY: "Teks atau file",
-  TEXT: "Teks",
-  PDF: "PDF",
-  DOCX: "Word",
-};
 
 const actionLink =
   "inline-flex min-h-9 items-center rounded-md border border-border bg-card px-3 text-small font-semibold whitespace-nowrap text-foreground hover:bg-muted pointer-coarse:min-h-11";

@@ -1,7 +1,10 @@
 import { Layers, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { RubricManagementView } from "@/components/features/rubric-management-view";
+import {
+  type RubricItem,
+  RubricManagementView,
+} from "@/components/features/rubric-management-view";
 import { fetchFromBackend } from "@/server/api/backend-client";
 import { auth } from "@/server/auth/auth";
 
@@ -18,7 +21,8 @@ export default async function RubricsGlobalPage() {
     redirect("/dashboard");
   }
 
-  const { data } = await fetchFromBackend<any[]>("/rubrics-hub");
+  const { data } =
+    await fetchFromBackend<{ id: string; name: string; rubrics: RubricItem[] }[]>("/rubrics-hub");
   const classes = data || [];
 
   // Pick first class or default
