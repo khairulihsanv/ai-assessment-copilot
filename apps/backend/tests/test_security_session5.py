@@ -136,6 +136,8 @@ def world(db_session):
         "version_id": dv.id,
         "ref_set_id": rs.id,
         "use_case": "grading",
+        "error_id": "nonexistent-err",
+        "user_id": "nonexistent-user",
     }
     users = {
         "owner": owner,
@@ -160,6 +162,12 @@ RULES: dict[tuple[str, str], set[str]] = {
     ("PUT", "/admin/ai/settings/{use_case}"): {"admin"},
     ("DELETE", "/admin/ai/settings/{use_case}"): {"admin"},
     ("POST", "/admin/ai/settings/{use_case}/test"): {"admin"},
+    ("GET", "/admin/errors/{error_id}"): {"admin"},
+    ("PATCH", "/admin/errors/{error_id}"): {"admin"},
+    ("PATCH", "/admin/users/{user_id}"): {"admin"},
+    ("DELETE", "/admin/users/{user_id}"): {"admin"},
+    ("POST", "/admin/users/{user_id}/force-logout"): {"admin"},
+    ("POST", "/admin/users/{user_id}/reset-password"): {"admin"},
     ("GET", "/classes/{class_id}"): {"students"},
     ("PATCH", "/classes/{class_id}"): set(),
     ("DELETE", "/classes/{class_id}"): set(),

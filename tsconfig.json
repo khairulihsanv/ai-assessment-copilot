@@ -8,7 +8,8 @@
     "strict": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": ["./apps/frontend/src/*"]
+      "@/*": ["./apps/frontend/src/*"],
+      "@admin/*": ["./apps/admin/src/*"]
     }
   },
   "include": ["tests/**/*.ts", "scripts/**/*.ts"]

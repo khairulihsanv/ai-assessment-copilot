@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models.enums import Role
-from app.models.models import User
+from app.models.models import User, utc_now
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.security.dependencies import get_current_user, login_rate_limiter
 from app.security.passwords import hash_password, verify_password
 from app.security.rate_limit import rate_limit
 from app.security.tokens import create_access_token
+from app.services.observability import record_activity
 
 logger = logging.getLogger("auth")
 
@@ -38,6 +39,12 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
 
     if not login_rate_limiter.is_allowed(rate_key):
         logger.warning(f"Rate limit exceeded for login attempt from {client_ip}")
+        record_activity(
+            action="AUTH_LOGIN_FAILED",
+            status="FAILED",
+            ip_address=client_ip,
+            meta={"reason": "RATE_LIMIT", "email": _mask_email(req.email)},
+        )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Terlalu banyak percobaan login. Silakan tunggu 1 menit.",
@@ -54,6 +61,12 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
 
     if not user:
         logger.info("Failed login attempt: account not found for %s", _mask_email(req.email))
+        record_activity(
+            action="AUTH_LOGIN_FAILED",
+            status="FAILED",
+            ip_address=client_ip,
+            meta={"reason": "INVALID_CREDENTIALS", "email": _mask_email(req.email)},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email atau kata sandi tidak cocok. Silakan coba lagi.",
@@ -61,10 +74,39 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
 
     if not verify_password(req.password, user.passwordHash, email=user.email):
         logger.info(f"Failed login attempt: wrong password for user_id={user.id}")
+        record_activity(
+            action="AUTH_LOGIN_FAILED",
+            status="FAILED",
+            actor=user,
+            ip_address=client_ip,
+            meta={"reason": "INVALID_CREDENTIALS", "email": _mask_email(req.email)},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email atau kata sandi tidak cocok. Silakan coba lagi.",
         )
+
+    if not getattr(user, "isActive", True):
+        logger.info(f"Failed login attempt: disabled account user_id={user.id}")
+        record_activity(
+            action="AUTH_LOGIN_FAILED",
+            status="FAILED",
+            actor=user,
+            ip_address=client_ip,
+            meta={"reason": "ACCOUNT_DISABLED"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akun Anda dinonaktifkan oleh administrator.",
+        )
+
+    user.lastLoginAt = utc_now()  # type: ignore[assignment]
+    db.commit()
+    record_activity(
+        action="AUTH_LOGIN",
+        actor=user,
+        ip_address=client_ip,
+    )
 
     token = create_access_token(
         {
@@ -96,6 +138,8 @@ def login(req: LoginRequest, request: Request, response: Response, db: Session =
             email=user.email,
             role=user.role,
             avatarUrl=user.avatarUrl,
+            isActive=bool(getattr(user, "isActive", True)),
+            lastLoginAt=user.lastLoginAt,
             createdAt=user.createdAt,
         ),
     )
@@ -131,10 +175,18 @@ def register(req: RegisterRequest, response: Response, db: Session = Depends(get
             email=clean_email,
             passwordHash=hashed,
             role=req.role,
+            isActive=True,
+            lastLoginAt=utc_now(),
         )
         db.add(new_user)
         db.commit()
         db.refresh(new_user)
+        record_activity(
+            action="AUTH_REGISTER",
+            actor=new_user,
+            target_type="USER",
+            target_id=str(new_user.id),
+        )
     except HTTPException:
         raise
     except Exception as e:
@@ -174,6 +226,8 @@ def register(req: RegisterRequest, response: Response, db: Session = Depends(get
             email=new_user.email,
             role=new_user.role,
             avatarUrl=new_user.avatarUrl,
+            isActive=bool(getattr(new_user, "isActive", True)),
+            lastLoginAt=new_user.lastLoginAt,
             createdAt=new_user.createdAt,
         ),
     )
@@ -187,6 +241,8 @@ def get_me(current_user: User = Depends(get_current_user)):
         email=current_user.email,
         role=current_user.role,
         avatarUrl=current_user.avatarUrl,
+        isActive=bool(getattr(current_user, "isActive", True)),
+        lastLoginAt=current_user.lastLoginAt,
         createdAt=current_user.createdAt,
     )
 
@@ -196,5 +252,6 @@ def logout(response: Response, current_user: User = Depends(get_current_user), d
     """End every session of this user: tokens signed before now stop working (SEC-09)."""
     current_user.tokenVersion = (current_user.tokenVersion or 0) + 1  # type: ignore[assignment]
     db.commit()
+    record_activity(action="AUTH_LOGOUT", actor=current_user)
     response.delete_cookie(key="dexa_session", path="/")
     return {"success": True, "message": "Berhasil logout"}

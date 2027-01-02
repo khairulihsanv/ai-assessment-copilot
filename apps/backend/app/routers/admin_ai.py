@@ -16,6 +16,7 @@ from app.security.rate_limit import rate_limit
 from app.services.ai import admin as ai_admin
 from app.services.ai import usage as ai_usage
 from app.services.ai.config import UseCase
+from app.services.observability import record_activity
 
 require_admin = require_roles([Role.ADMIN])
 
@@ -65,6 +66,14 @@ def put_settings(
     except ai_admin.SettingsError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    if changes:
+        record_activity(
+            action="ADMIN_AI_SETTINGS_UPDATE",
+            actor=admin,
+            target_type="AI_USE_CASE",
+            target_id=uc.value,
+            meta={"changedFields": sorted(changes)},
+        )
     return {"changed": sorted(changes), "useCases": ai_admin.describe(db)}
 
 
@@ -77,6 +86,14 @@ def reset_settings(
     """Drop every override of this use case: the environment values apply again."""
     uc = _use_case(use_case)
     changes = ai_admin.save(db, uc, {}, admin)
+    if changes:
+        record_activity(
+            action="ADMIN_AI_SETTINGS_RESET",
+            actor=admin,
+            target_type="AI_USE_CASE",
+            target_id=uc.value,
+            meta={"changedFields": sorted(changes)},
+        )
     return {"changed": sorted(changes), "useCases": ai_admin.describe(db)}
 
 

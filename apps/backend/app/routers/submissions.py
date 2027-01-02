@@ -61,6 +61,7 @@ from app.services.extractor_service import (
     extract_pages_from_pdf,
     extract_text_from_buffer,
 )
+from app.services.observability import record_activity, record_error
 from app.services.ocr_service import (
     InvalidImageFormatError,
     detect_image_format,
@@ -316,6 +317,18 @@ async def ocr_scan_preview(
         try:
             pdf_pages = await scan_pipeline.read_pdf(file_bytes_list[0])
         except Exception as e:
+            record_error(
+                source="OCR_PIPELINE",
+                severity="ERROR",
+                method="POST",
+                route="/classes/{class_id}/assignments/{assignment_id}/submissions/ocr-scan",
+                http_status=400,
+                error_type=type(e).__name__,
+                message=str(e),
+                user_id=str(current_user.id),
+                user_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+                meta={"assignmentId": assignment_id, "kind": "pdf"},
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=_user_message(e, "PDF tidak dapat dibaca. Pastikan file tidak rusak atau terkunci kata sandi."),
@@ -393,6 +406,28 @@ async def ocr_scan_preview(
         [{"pageNumber": p["pageNumber"], "text": p["confirmedText"] or ""} for p in pages_output]
     )
     total_text = "\n\n".join(p["extractedText"] for p in pages_output if p["extractedText"]).strip()
+    failed_pages = [p for p in pages_output if p.get("status") == "FAILED"]
+    record_activity(
+        action="OCR_SCAN",
+        status="FAILED" if failed_pages and len(failed_pages) == len(pages_output) else "SUCCESS",
+        actor=current_user,
+        target_type="ASSIGNMENT",
+        target_id=assignment_id,
+        meta={"pageCount": len(pages_output), "failedCount": len(failed_pages)},
+    )
+    if failed_pages:
+        record_error(
+            source="OCR_PIPELINE",
+            severity="WARNING",
+            method="POST",
+            route="/classes/{class_id}/assignments/{assignment_id}/submissions/ocr-scan",
+            http_status=200,
+            error_type="OcrPageFailed",
+            message=f"{len(failed_pages)} dari {len(pages_output)} halaman gagal dibaca OCR.",
+            user_id=str(current_user.id),
+            user_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+            meta={"assignmentId": assignment_id, "failedCount": len(failed_pages)},
+        )
     return {
         "success": True,
         "pageCount": len(pages_output),
@@ -932,6 +967,18 @@ async def submit_assignment(
             detail="Gagal menyimpan pengumpulan tugas ke database",
         ) from e
 
+    record_activity(
+        action="SUBMISSION_CREATE",
+        actor=current_user,
+        target_type="SUBMISSION",
+        target_id=str(submission.id),
+        meta={
+            "assignmentId": assignment_id,
+            "versionNumber": int(sub_version.versionNumber),
+            "type": sub_version.type.value if hasattr(sub_version.type, "value") else str(sub_version.type),
+        },
+    )
+
     return {
         "success": True,
         "id": submission.id,
@@ -1425,11 +1472,29 @@ async def grade_submission_endpoint(
     db: Session = Depends(get_db),
 ):
     loaded = _load_gradable_submission(submission_id, current_user, db)
+    record_activity(
+        action="AI_DRAFT_START",
+        actor=current_user,
+        target_type="SUBMISSION",
+        target_id=submission_id,
+    )
     try:
         ctx = await _ready_context(loaded)
         reference_blocks = await _reference_evidence(ctx)
         result = await _run_evaluation(ctx, reference_blocks)
     except EvaluationFailedError as e:
+        record_error(
+            source="AI_PIPELINE",
+            severity="ERROR",
+            method="POST",
+            route="/submissions/{submission_id}/grade",
+            http_status=503,
+            error_type=type(e).__name__,
+            message=str(e),
+            user_id=str(current_user.id),
+            user_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+            meta={"submissionId": submission_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Draf AI tidak dapat dibuat: {e}",
@@ -1469,6 +1534,13 @@ async def start_grade_submission_stream(
 ):
     """Start (or reuse) an AI draft background job. Clients follow progress via GET /grade/stream."""
     loaded = _load_gradable_submission(submission_id, current_user, db)
+    record_activity(
+        action="AI_DRAFT_START",
+        actor=current_user,
+        target_type="SUBMISSION",
+        target_id=submission_id,
+        meta={"stream": True},
+    )
     criteria_count = len(loaded.criteria) if isinstance(loaded, _GradingContext) else DRAFTED_CRITERIA_ESTIMATE
     job = grading_jobs.start(
         submission_id,
@@ -1521,6 +1593,18 @@ async def grade_submission_stream(
         elif job.state == "cancelled":
             yield _sse("error", {"success": False, "message": grading_jobs.CANCELLED_MESSAGE})
         else:
+            record_error(
+                source="AI_PIPELINE",
+                severity="ERROR",
+                method="GET",
+                route="/submissions/{submission_id}/grade/stream",
+                http_status=503,
+                error_type="EvaluationJobFailed",
+                message=str(job.error or "Unknown AI job error"),
+                user_id=str(current_user.id),
+                user_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+                meta={"submissionId": submission_id},
+            )
             yield _sse("error", {"success": False, "message": f"Draf AI tidak dapat dibuat: {job.error}"})
 
     return StreamingResponse(
@@ -1698,6 +1782,17 @@ def finalize_grade(
     sub.releasedGradeId = new_grade.id
     db.commit()
     db.refresh(new_grade)
+    record_activity(
+        action="GRADE_FINALIZE",
+        actor=current_user,
+        target_type="SUBMISSION",
+        target_id=submission_id,
+        meta={
+            "gradeId": str(new_grade.id),
+            "isAIAssisted": bool(new_grade.isAIAssisted),
+            "editedFromAI": bool(new_grade.editedFromAI),
+        },
+    )
 
     return {
         "success": True,

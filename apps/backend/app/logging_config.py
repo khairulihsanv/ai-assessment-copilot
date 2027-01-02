@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import time
 import uuid
@@ -17,7 +18,10 @@ from typing import Any
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.services.observability import metrics_aggregator, reset_request_id, set_request_id
+
 REQUEST_ID_HEADER = b"x-request-id"
+_VALID_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _request_logger = logging.getLogger("dexa.request")
 
 
@@ -64,7 +68,16 @@ class RequestLogMiddleware:
             await self.app(scope, receive, send)
             return
 
-        request_id = uuid.uuid4().hex[:16]
+        incoming_id: str | None = None
+        for name, value in scope.get("headers") or ():
+            if name.lower() == REQUEST_ID_HEADER:
+                candidate = value.decode("latin-1").strip()
+                if _VALID_REQUEST_ID_RE.match(candidate):
+                    incoming_id = candidate
+                break
+
+        request_id = incoming_id or uuid.uuid4().hex[:16]
+        ctx_token = set_request_id(request_id)
         started = time.perf_counter()
         status_code = 500
 
@@ -80,14 +93,19 @@ class RequestLogMiddleware:
             await self.app(scope, receive, send_wrapper)
         finally:
             route = scope.get("route")
+            route_path = getattr(route, "path", None) or "(unmatched)"
+            duration_ms = round((time.perf_counter() - started) * 1000, 1)
+            method = scope.get("method") or "GET"
             _request_logger.info(
                 "request",
                 extra={
                     "request_id": request_id,
-                    "method": scope.get("method"),
+                    "method": method,
                     # The route template (".../{assignment_id}/submissions"), not the raw URL: no ids, no query.
-                    "route": getattr(route, "path", None) or "(unmatched)",
+                    "route": route_path,
                     "status": status_code,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                    "duration_ms": duration_ms,
                 },
             )
+            metrics_aggregator.record(method, route_path, status_code, duration_ms)
+            reset_request_id(ctx_token)

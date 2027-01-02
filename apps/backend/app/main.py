@@ -1,4 +1,5 @@
 import logging
+import traceback
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,7 @@ from app.config import settings
 from app.logging_config import RequestLogMiddleware, configure_logging
 from app.routers import (
     admin_ai_router,
+    admin_router,
     ai_router,
     analytics_router,
     assignments_router,
@@ -22,10 +24,12 @@ from app.routers import (
     reference_sets_router,
     rubrics_router,
     submissions_router,
+    telemetry_router,
 )
 from app.security.body_limit import BodySizeLimitMiddleware
 from app.security.headers import SecurityHeadersMiddleware
 from app.services import grading_jobs, job_recovery
+from app.services.observability import get_request_id, metrics_aggregator, record_error
 
 configure_logging()
 logger = logging.getLogger("dexa-backend")
@@ -44,6 +48,7 @@ async def lifespan(app: FastAPI):
     if interrupted:
         stored = job_recovery.record_interrupted(interrupted)
         logger.warning("Stopped %d running AI draft(s) for shutdown (%d recorded)", len(interrupted), stored)
+    metrics_aggregator.flush()
 
 
 # In production the backend is reachable from the internet (tunnel / VPS): do not publish
@@ -99,6 +104,19 @@ async def missing_file_handler(request: Request, exc: FileNotFoundError):
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Global unhandled error: {exc}", exc_info=exc)
+    route_obj = request.scope.get("route")
+    route_path = getattr(route_obj, "path", None) or request.url.path
+    record_error(
+        source="BACKEND",
+        severity="CRITICAL",
+        request_id=get_request_id(),
+        method=request.method,
+        route=route_path,
+        http_status=500,
+        error_type=type(exc).__name__,
+        message=str(exc),
+        stack_trace=traceback.format_exc(),
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -122,3 +140,5 @@ app.include_router(analytics_router)
 app.include_router(grades_router)
 app.include_router(ai_router)
 app.include_router(admin_ai_router)
+app.include_router(admin_router)
+app.include_router(telemetry_router)

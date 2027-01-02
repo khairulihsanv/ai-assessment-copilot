@@ -361,3 +361,96 @@ Melanjutkan PR #17 di feat/preview-peran dari worktree .preview-work. Master mas
 - Langkah pertama berikutnya adalah meninjau CI terbaru PR #17. Kendala terakhir adalah pip-audit Pillow. Tidak ada deploy produksi atau pengujian OCR lanjutan.
 - Tindak lanjut CI 53227550255 pada f769d91. Frontend dan kedua image Docker PASS. pip-audit FAIL untuk Pillow 13.0.0. Ruff FAIL I001 pada perubahan master a50d818 di submissions.py. Setelah merge origin/master ke branch PR, spasi impor serta fungsi lokal disesuaikan. Docker lokal tidak aktif, uvx Ruff 0.17.7 check dan format --check PASS pada 95 berkas backend. Typecheck frontend dan 85 Vitest PASS setelah penggabungan.
 - CI 53228035854 pada 0c1ff7e menjalankan 360 tes backend, 359 lulus dan 1 tes lama gagal karena master kini menolak penarikan nilai final. Kode setelah penolakan 409 yang tidak dapat dijalankan dibuang dari routers/submissions.py. Tes di tests/test_ai_pipeline.py memeriksa penolakan penarikan, penimpaan, pengumpulan ulang, dan nilai yang tetap sama. PASS pada cleanup_test Docker sementara (pytest -k released_grade_locks, 1 lulus) dan Ruff 95 file. pip-audit tetap gagal. Tinjau ulang CI sebelum merge.
+
+---
+
+# Admin Panel Fase 1 — Fondasi Backend, Observabilitas FE↔BE, & CRUD User (2027-01-02)
+
+Branch kerja: `feat/admin-panel` (berangkat dari `origin/master` `a50d818`). Perubahan lokal pemilik di `AGENTS.md`, `CLAUDE.md`, `docs/audit/DEPLOY_AND_SESSIONS_CHECK.md`, dan `docs/submission/` tidak disentuh maupun di-commit.
+
+## File yang diubah / ditambahkan
+
+- **Model & Migrasi**: `apps/backend/app/models/models.py`, `apps/backend/app/models/__init__.py`, `apps/backend/alembic/versions/e2f3a4b5c6d7_admin_observability_and_user_status.py` (`down_revision = a1b2c3d4e5f7`; tambah `users.isActive`, `users.lastLoginAt`, tabel `error_events`, `activity_logs`, `http_metrics_hourly`).
+- **Observabilitas & Telemetri BE**: `apps/backend/app/services/observability.py`, `apps/backend/app/routers/telemetry.py`, `apps/backend/app/logging_config.py`, `apps/backend/app/main.py`.
+- **Auth & Hook Aktivitas**: `apps/backend/app/security/dependencies.py` (`isActive` check & `require_admin`), `apps/backend/app/schemas/auth.py`, `apps/backend/app/routers/auth.py`, `apps/backend/app/routers/classes.py`, `apps/backend/app/routers/assignments.py`, `apps/backend/app/routers/submissions.py` (termasuk perbaikan `I001` lokal impor `io`/`pypdf`), `apps/backend/app/routers/admin_ai.py`, `apps/backend/app/routers/__init__.py`.
+- **API Admin & CRUD User**: `apps/backend/app/schemas/admin_schemas.py`, `apps/backend/app/routers/admin.py` (`/admin/overview`, `/admin/errors`, `/admin/errors/{id}`, `/admin/activity`, `/admin/traffic`, `/admin/users` CRUD + reset password + force logout + guard admin terakhir/diri sendiri/data akademik, `/admin/jobs`, `/admin/maintenance/prune`).
+- **Hook Telemetri FE**: `apps/frontend/src/server/auth/internal.ts` (`x-request-id` end-to-end), `apps/frontend/src/app/api/telemetry/client-error/route.ts`, `apps/frontend/src/shared/utils/telemetry.ts`, `apps/frontend/src/app/error.tsx`, `apps/frontend/src/app/global-error.tsx`.
+- **Tes**: `apps/backend/tests/test_admin_panel_session.py`, `apps/backend/tests/test_security_session5.py` (6 aturan akses endpoint `/admin/*`), `apps/backend/tests/test_evaluation_and_grading.py` dan `apps/backend/tests/test_rubric_drafter.py` (tenggat statis `2026-12-31` → `2099-12-31`), `tests/telemetry-route.test.ts`.
+
+## Perintah yang dijalankan dan hasilnya
+
+| Perintah | Status | Hasil |
+|---|---|---|
+| `alembic upgrade head` → `downgrade a1b2c3d4e5f7` → `upgrade head` (Docker pgvector:pg16 `admin_panel_test`) | PASS | Semua migrasi berjalan bersih naik/turun/naik sampai `e2f3a4b5c6d7` |
+| `python -m pytest tests/test_admin_panel_session.py -vv` | PASS | 9 passed in 19.60s |
+| `python -m pytest tests/test_security_session5.py -q` (setelah tambah 6 `RULES` admin) | PASS | 88 passed in 81.55s |
+| `python -m pytest tests -q --tb=short` (run penuh sebelum tambah 6 `RULES` admin) | PARTIAL | 363 passed, 2 failed: (1) `test_security_session5::test_every_route_with_an_id_has_an_access_rule` (sudah diperbaiki & lulus 88/88 di atas), (2) `test_ai_pipeline::test_released_grade_locks_resubmission_until_withdrawn` (kegagalan pra-eksisting di `origin/master` `a50d818` karena penguncian nilai final mengembalikan 409) |
+| `python -m mypy app --config-file mypy.ini` | PASS | Success: no issues found in 69 source files |
+| `ruff check --no-cache app tests` | PASS | All checks passed |
+| `ruff format --no-cache --check <6 file baru/ubah Fase 1>` | PASS | 6 files already formatted |
+| `npm.cmd run build -w packages/contracts` | PASS | sukses |
+| `npm.cmd run typecheck -w apps/frontend` | PASS | sukses |
+| `npx.cmd vitest run` | PASS | 15 files, 88 passed (termasuk 4 tes baru `tests/telemetry-route.test.ts`) |
+| `npx.cmd biome lint <6 file frontend>` | PASS | 0 error |
+| `npx.cmd biome check <6 file frontend>` | PARTIAL | 5 file baru PASS; `internal.ts` hanya berbeda CRLF pada checkout Windows |
+| `npm.cmd run build -w apps/frontend` | PASS | sukses (route `/api/telemetry/client-error` terdaftar) |
+
+## Catatan perbaikan penting saat verifikasi
+
+- Ditemukan dan diperbaiki self-deadlock pada `metrics_aggregator.flush(db)` di `/admin/overview` dan `/admin/traffic` (transaksi request menahan lock baris `http_metrics_hourly` sebelum `lifespan` shutdown melakukan flush dari sesi terpisah). Diubah ke `metrics_aggregator.flush()` agar selalu memakai transaksi singkat ter-commit.
+
+## Temuan belum selesai / BLOCKED
+
+- Kegagalan pra-eksisting di `origin/master`: `tests/test_ai_pipeline.py::test_released_grade_locks_resubmission_until_withdrawn` (tidak diubah di Fase 1).
+- `NOT TESTED`: uji deploy produksi (`alembic upgrade head` di server `3-25-155-129.sslip.io` & Vercel) dan uji UI admin (website `apps/admin` belum dibangun).
+
+## Langkah pertama Fase 2
+
+1. Tinjau hasil Fase 1 di branch `feat/admin-panel`.
+2. Bangun workspace website khusus admin **`apps/admin`** (Next.js 16 + BFF cookie `dexa_admin_session` terpisah + health probe live FE/BE) dengan 6 halaman: Command Center (`/`), Error Monitor (`/errors`), Log Book User (`/activity`), Arus User & Funnel (`/traffic`), Manajemen User CRUD (`/users`), dan Pengaturan AI & Antrean Job (`/ai`).
+
+
+---
+
+# Admin Panel Fase 2 — Website Khusus Admin `apps/admin` (2027-01-02)
+
+Branch kerja: `feat/admin-panel` (lanjutan dari `bea5934`). Perubahan lokal pemilik (`AGENTS.md`, `CLAUDE.md`, `docs/audit/DEPLOY_AND_SESSIONS_CHECK.md`, `docs/submission/`) tidak disentuh maupun di-commit.
+
+## Yang dibangun
+
+- **Workspace baru `apps/admin`** (Next.js 16 + Tailwind v4 + TanStack Query + Lucide, tanpa dependensi npm eksternal baru):
+  - Konfigurasi: `apps/admin/package.json`, `tsconfig.json`, `next.config.ts` (CSP & header keamanan ketat + `X-Robots-Tag: noindex, nofollow`), `postcss.config.mjs`, `.env.example`, `src/next-env.d.ts`.
+  - Sinkronisasi monorepo: `package-lock.json`, `tsconfig.json` root & `vitest.config.ts` (alias `@admin/*`), `.github/workflows/ci.yml` (`typecheck` + `build` untuk `apps/admin`).
+- **Auth & BFF terisolasi**:
+  - `apps/admin/src/server/auth.ts`: cookie terpisah `dexa_admin_session`, verifikasi HS256 & wajib `role === "ADMIN"`, `x-request-id` correlation.
+  - `apps/admin/src/proxy.ts`: CSRF guard (`isCrossSiteMutation`) + verifikasi HMAC WebCrypto wajib `ADMIN`.
+  - API routes: `/api/auth/login` (menolak `DOSEN`/`MAHASISWA` dengan 403 tanpa cookie), `/api/auth/logout`, `/api/auth/session`, `/api/admin/[...path]` (whitelist regex + meneruskan `409 dependencies`), `/api/health-probe` (ping paralel BE `/ready` & FE utama).
+- **UI Operasional & 6 Halaman Utama**:
+  - Shell & utilitas: `globals.css`, `layout.tsx`, `query-provider.tsx`, `admin-shell.tsx` (sidebar gelap + drawer mobile), `charts.tsx` (SVG/CSS murni), `lib/format.ts`, `lib/types.ts`.
+  - `/login`: login khusus Administrator.
+  - `/` (`Command Center`): live probe FE/BE/DB/AI + auto-refresh 30s, 6 KPI, error aktif & log terbaru.
+  - `/errors` (`Error Monitor`): filter sumber/status/severity/hari, panel detail dengan stack trace, korelasi `requestId` FE↔BE, tombol aksi `OPEN`/`ACKNOWLEDGED`/`RESOLVED`.
+  - `/activity` (`Log Book User`): filter role/aksi/status/`requestId`, pagination kronologis.
+  - `/traffic` (`Arus User`): funnel alur Dexa, grafik aktivitas harian, trafik HTTP per jam, top 15 endpoint, statistik OCR & AI.
+  - `/users` (`Manajemen User CRUD`): summary strip, pencarian/filter, modal tambah/edit/reset password/force logout/hapus (dengan peringatan `409 dependencies` + opsi aman Nonaktifkan Akun).
+  - `/ai` (`AI & Antrean Job`): 3 tab (Pengaturan AI + tes koneksi + usage/audit, Antrean Job & Evaluation Runs, Pemeliharaan Log prune).
+- **Tes & Dokumentasi Deploy**:
+  - `tests/admin-portal-routes.test.ts` (8 tes unit).
+  - `docs/devops/ADMIN_DEPLOYMENT.md` (panduan deploy Fase 3 Vercel + BE `alembic upgrade head` + smoke test).
+
+## Perintah yang dijalankan dan hasilnya
+
+| Perintah | Status | Hasil |
+|---|---|---|
+| `npm.cmd install --offline --no-audit --no-fund` | PASS | Workspace `apps/admin` terhubung (`added 1 package in 2s`) |
+| `npm.cmd run build -w packages/contracts` | PASS | sukses |
+| `npm.cmd run typecheck -w apps/frontend -w apps/admin` | PASS | bersih (0 error) |
+| `npx.cmd tsc --noEmit -p tsconfig.json` | PASS | bersih (setelah 5 API route `apps/admin` memakai import relatif ke `server/auth`) |
+| `npx.cmd vitest run` | PASS | 16 files, 96 passed (termasuk 8 tes baru `tests/admin-portal-routes.test.ts`) |
+| `npx.cmd biome check apps/admin tests/admin-portal-routes.test.ts` | PASS | 31 files checked, 0 error (9 file diformat otomatis via `biome check --write`) |
+| `npm.cmd run build -w apps/admin` | PASS | sukses (13 route: `/`, `/login`, `/errors`, `/activity`, `/traffic`, `/users`, `/ai`, BFF `/api/*`, `Proxy`) |
+
+## Catatan / NOT TESTED
+
+- `NOT TESTED`: uji browser end-to-end portal `apps/admin` terhadap backend live dan deploy produksi Vercel (`apps/admin`).
+- **Langkah berikutnya (Fase 3)**: ikuti `docs/devops/ADMIN_DEPLOYMENT.md` — deploy backend + `alembic upgrade head` di `3-25-155-129.sslip.io`, buat project Vercel baru dengan Root Directory `apps/admin`, isi env (`BACKEND_URL`, `FRONTEND_URL`, `INTERNAL_API_SECRET`, `COOKIE_SECURE=true`), lalu jalankan smoke test end-to-end.
