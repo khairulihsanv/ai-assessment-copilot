@@ -747,8 +747,10 @@ async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_b
             prepared.ocr_status = "SUCCESS"
             prepared.page_count = len(prepared.scanned_pdf_pages)
         else:
+
             def _count_pdf_pages(raw: bytes) -> int:
                 import io
+
                 from pypdf import PdfReader
 
                 return max(1, len(PdfReader(io.BytesIO(raw)).pages))
