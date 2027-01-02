@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAIGradingStream } from "@/hooks/useAIGradingStream";
@@ -211,6 +212,7 @@ export function AIReviewPanel({
   submissionVersionId,
   releasedGradeId,
   classId,
+  assignmentId,
   maxScore,
   studentName,
   submissionType,
@@ -247,7 +249,6 @@ export function AIReviewPanel({
     initialGrade && !hasRubric ? String(initialGrade.finalScore) : "",
   );
   const [finalFeedback, setFinalFeedback] = useState(initialGrade?.finalFeedback ?? "");
-  const [changeReason, setChangeReason] = useState("");
   const [expectedReleasedGradeId, setExpectedReleasedGradeId] = useState(releasedGradeId);
   const [isReleased, setIsReleased] = useState(Boolean(initialGrade));
   const [confirming, setConfirming] = useState(false);
@@ -471,6 +472,7 @@ export function AIReviewPanel({
   };
 
   const requestRelease = () => {
+    if (isReleased) return;
     setSaveSuccess(false);
     const problem = validate();
     setSaveError(problem);
@@ -478,6 +480,7 @@ export function AIReviewPanel({
   };
 
   const release = async () => {
+    if (isReleased) return;
     setSaving(true);
     setSaveError(null);
     const perCriterion = hasRubric
@@ -513,7 +516,7 @@ export function AIReviewPanel({
           editedFromAI,
           evaluationRunId: evaluation?.id ?? null,
           perCriterion,
-          changeReason: isReleased && changeReason.trim() ? changeReason.trim() : null,
+          changeReason: null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -522,7 +525,6 @@ export function AIReviewPanel({
       setIsReleased(true);
       setSaveSuccess(true);
       setConfirming(false);
-      setChangeReason("");
       router.refresh();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Nilai gagal dirilis.");
@@ -1012,9 +1014,10 @@ export function AIReviewPanel({
                   min={0}
                   max={maxScore}
                   step="any"
+                  disabled={isReleased}
                   value={manualTotal}
                   onChange={(e) => setManualTotal(e.target.value)}
-                  className="tabular h-11 w-28 rounded-lg border border-input bg-card px-3 text-right"
+                  className="tabular h-11 w-28 rounded-lg border border-input bg-card px-3 text-right disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <span className="tabular text-sm text-muted-foreground">/ {maxScore}</span>
               </div>
@@ -1026,7 +1029,7 @@ export function AIReviewPanel({
               <label htmlFor="final-feedback" className="text-sm font-medium">
                 Umpan balik untuk mahasiswa
               </label>
-              {hasRubric && (
+              {hasRubric && !isReleased && (
                 <button
                   type="button"
                   onClick={composeFeedback}
@@ -1039,28 +1042,17 @@ export function AIReviewPanel({
             <textarea
               id="final-feedback"
               rows={6}
+              disabled={isReleased}
               value={finalFeedback}
               onChange={(e) => setFinalFeedback(e.target.value)}
-              className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm leading-relaxed"
+              className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm leading-relaxed disabled:cursor-not-allowed disabled:opacity-60"
             />
             <p className="text-xs text-muted-foreground">
-              Mahasiswa hanya melihat nilai dan umpan balik yang Anda rilis.
+              {isReleased
+                ? "Nilai sudah dirilis dan bersifat final sehingga tidak dapat diubah lagi."
+                : "Mahasiswa hanya melihat nilai dan umpan balik yang Anda rilis."}
             </p>
           </div>
-
-          {isReleased && (
-            <div className="mt-3 space-y-1">
-              <label htmlFor="change-reason" className="block text-xs text-muted-foreground">
-                Alasan perubahan (opsional, tidak terlihat mahasiswa)
-              </label>
-              <input
-                id="change-reason"
-                value={changeReason}
-                onChange={(e) => setChangeReason(e.target.value)}
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
-              />
-            </div>
-          )}
 
           {saveError && (
             <p
@@ -1071,19 +1063,32 @@ export function AIReviewPanel({
             </p>
           )}
           {saveSuccess && (
-            <p
+            <div
               role="status"
-              className="mt-3 rounded-lg border border-success-border bg-success-bg px-3 py-2 text-sm text-success-fg"
+              className="mt-3 space-y-3 rounded-lg border border-success-border bg-success-bg px-3 py-3 text-sm text-success-fg"
             >
-              Nilai dirilis dan sekarang terlihat oleh mahasiswa.
-            </p>
+              <p>Nilai final berhasil dirilis dan sekarang terlihat oleh mahasiswa.</p>
+              <Link
+                href={`/classes/${classId}/assignments/${assignmentId}`}
+                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                Kembali ke daftar jawaban
+              </Link>
+            </div>
           )}
 
-          {confirming ? (
+          {isReleased ? (
+            !saveSuccess && (
+              <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-success-border bg-success-bg px-3.5 py-2.5 text-sm font-medium text-success-fg">
+                <Lock size={15} aria-hidden="true" />
+                <span>Nilai sudah dirilis (final)</span>
+              </div>
+            )
+          ) : confirming ? (
             <div className="mt-4 rounded-lg border border-border bg-muted p-3">
               <p className="text-sm">
                 Rilis nilai <span className="tabular font-semibold">{fmt(total)}</span>/{maxScore}{" "}
-                untuk {studentName}? Mahasiswa akan langsung melihatnya.
+                untuk {studentName}? Nilai bersifat final dan tidak dapat diubah setelah dirilis.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
@@ -1111,7 +1116,7 @@ export function AIReviewPanel({
               onClick={requestRelease}
               className="mt-4 min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 sm:w-auto"
             >
-              {isReleased ? "Perbarui nilai yang dirilis" : "Rilis nilai ke mahasiswa"}
+              Rilis nilai ke mahasiswa
             </button>
           )}
         </section>

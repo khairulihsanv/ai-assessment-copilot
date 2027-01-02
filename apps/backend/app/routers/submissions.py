@@ -746,6 +746,15 @@ async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_b
             prepared.raw_ocr_text = prepared.content
             prepared.ocr_status = "SUCCESS"
             prepared.page_count = len(prepared.scanned_pdf_pages)
+        else:
+            def _count_pdf_pages(raw: bytes) -> int:
+                import io
+                from pypdf import PdfReader
+
+                return max(1, len(PdfReader(io.BytesIO(raw)).pages))
+
+            with contextlib.suppress(Exception):
+                prepared.page_count = await run_in_threadpool(_count_pdf_pages, file_bytes)
 
     prepared.file_url = storage.save_sync(sub.filename or "document.pdf", file_bytes)
     prepared.file_name = sub.filename
@@ -1575,6 +1584,13 @@ def finalize_grade(
             detail="Jawaban atau nilai telah berubah. Muat ulang sebelum merilis.",
         )
 
+    # Released grades are final and cannot be overwritten.
+    if sub.releasedGradeId is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Nilai sudah dirilis dan bersifat final. Nilai tidak dapat diubah lagi.",
+        )
+
     max_score = float(sub.assignment.maxScore)
     final_score = float(req.finalScore)
     per_criterion_final: list[dict[str, Any]] | None = None
@@ -1710,6 +1726,11 @@ def revert_finalize_grade(
 
     if sub.releasedGradeId != req.expectedReleasedGradeId:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Nilai aktif telah berubah. Muat ulang.")
+
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Nilai yang sudah dirilis bersifat final dan tidak dapat ditarik kembali.",
+    )
 
     curr_grade = (
         db.query(GradeRevision)

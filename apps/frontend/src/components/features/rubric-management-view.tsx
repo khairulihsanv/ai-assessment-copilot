@@ -56,6 +56,7 @@ export function RubricManagementView({
   const [isCreating, setIsCreating] = useState(false);
   const [editingRubric, setEditingRubric] = useState<RubricItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [justSavedRubric, setJustSavedRubric] = useState(false);
   const [expandedCriteria, setExpandedCriteria] = useState<Record<string, boolean>>({});
 
   const toggleCriterionExpand = (critId: string) => {
@@ -171,6 +172,7 @@ export function RubricManagementView({
           classId={classId}
           onSuccess={() => {
             setIsCreating(false);
+            setJustSavedRubric(true);
             router.refresh();
           }}
           onCancel={() => setIsCreating(false)}
@@ -196,10 +198,34 @@ export function RubricManagementView({
           }}
           onSuccess={() => {
             setEditingRubric(null);
+            setJustSavedRubric(true);
             router.refresh();
           }}
           onCancel={() => setEditingRubric(null)}
         />
+      )}
+
+      {!isCreating && !editingRubric && justSavedRubric && (
+        <div
+          role="status"
+          className="space-y-3 rounded-xl border border-success-border bg-success-bg p-4 text-sm text-success-fg"
+        >
+          <p className="font-medium">Rubrik berhasil disimpan dan siap digunakan untuk tugas.</p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/classes/${classId}/assignments/new`}
+              className="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              Buat tugas baru
+            </Link>
+            <Link
+              href={`/classes/${classId}`}
+              className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted"
+            >
+              Kembali ke kelas
+            </Link>
+          </div>
+        </div>
       )}
 
       {/* Rubrics List */}

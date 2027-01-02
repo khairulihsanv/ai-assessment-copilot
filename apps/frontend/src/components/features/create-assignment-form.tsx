@@ -3,7 +3,7 @@
 import { AlertCircle, ChevronLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,10 +36,34 @@ interface CreateAssignmentFormProps {
   rubrics: RubricItem[];
 }
 
-export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssignmentFormProps) {
+export function CreateAssignmentForm({
+  classId,
+  className,
+  rubrics: initialRubrics,
+}: CreateAssignmentFormProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rubrics, setRubrics] = useState<RubricItem[]>(initialRubrics);
+
+  const refreshRubrics = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/classes/${classId}/rubrics`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data)) setRubrics(data);
+    } catch {
+      /* Biarkan daftar rubrik yang ada jika jaringan sementara bermasalah. */
+    }
+  }, [classId]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void refreshRubrics();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshRubrics]);
 
   // Set default due date to 7 days in future at 23:59
   const defaultDueDate = new Date();
@@ -220,9 +244,11 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
               <Label htmlFor="rubricSelect">Rubrik</Label>
               <Link
                 href={`/classes/${classId}/rubrics`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-small font-medium text-primary hover:underline"
               >
-                Kelola rubrik
+                Kelola rubrik (tab baru)
               </Link>
             </div>
             <Select
@@ -245,7 +271,8 @@ export function CreateAssignmentForm({ classId, className, rubrics }: CreateAssi
             </Select>
             <p id="rubric-hint" className="text-small text-muted-foreground">
               Opsional. Tanpa rubrik, AI menyusun draf rubrik dari instruksi tugas saat menilai.
-              Agar hasil lebih konsisten, isi kunci jawaban dan rubrik.
+              Link Kelola rubrik terbuka di tab baru agar isian tugas tidak hilang, dan daftar
+              rubrik otomatis diperbarui saat Anda kembali.
             </p>
           </div>
         </div>
