@@ -454,3 +454,13 @@ Branch kerja: `feat/admin-panel` (lanjutan dari `bea5934`). Perubahan lokal pemi
 
 - `NOT TESTED`: uji browser end-to-end portal `apps/admin` terhadap backend live dan deploy produksi Vercel (`apps/admin`).
 - **Langkah berikutnya (Fase 3)**: ikuti `docs/devops/ADMIN_DEPLOYMENT.md` — deploy backend + `alembic upgrade head` di `3-25-155-129.sslip.io`, buat project Vercel baru dengan Root Directory `apps/admin`, isi env (`BACKEND_URL`, `FRONTEND_URL`, `INTERNAL_API_SECRET`, `COOKIE_SECURE=true`), lalu jalankan smoke test end-to-end.
+
+## 2027-01-02 — Persiapan deploy EC2 setelah PR #18 (PARTIAL)
+
+- Branch docs/deploy-ec2-admin. File yang diubah hanya docs/devops/ADMIN_DEPLOYMENT.md dan log ini. Panduan memuat jalur Docker Compose dan venv/systemd, pemeriksaan revisi dan akun ADMIN, serta verifikasi HTTP.
+- PASS untuk git fetch origin master dan git rev-parse. Target cb3a315f30ea8d0c9f403bc587509793a1272cc2 terkonfirmasi.
+- curl ke 3-25-155-129.sslip.io dilakukan dua kali. /ready PASS HTTP 200 dengan database connected, migrations current, ai ready. /admin/overview FAIL HTTP 404 tanpa login, target 401. Readiness membandingkan revisi dengan kode yang sedang berjalan sehingga tidak membuktikan versi baru aktif.
+- PASS di Docker terisolasi pada admin_upgrade_test. Alembic upgrade dari d1e2f3a4b5c6 ke e2f3a4b5c6d7 lalu upgrade head ulang mempertahankan akun sintetis dan membuat tiga tabel. FastAPI TestClient memberi 200 untuk /ready dan 401 untuk /admin/overview. AI lokal terisolasi tidak tersedia. pytest tests/test_admin_panel_session.py lulus 9 tes.
+- PASS bash -n untuk sembilan blok. Uji CLI pertama terganggu baris CRLF dari PowerShell. Uji ulang pembuatan ADMIN dua kali dan SELECT count(*) menghasilkan satu akun sintetis. Database sementara dihentikan.
+- BLOCKED pada akses SSH EC2 yang dipegang pengelola lain. Pull, rebuild, restart, migrasi dan status ADMIN di produksi belum diverifikasi. CORS tidak diubah karena URL final belum tersedia. Tidak ada perubahan produksi.
+- Langkah pertama berikutnya adalah meminta pengelola menjalankan bagian 1 panduan di server atau memberikan akses sementara menggunakan kunci publik. Verifikasi commit aktif, alembic current, status ADMIN dan dua endpoint setelah deploy.
