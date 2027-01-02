@@ -89,14 +89,22 @@ export function signUploadTicket(
   );
 }
 
+function createRequestId(): string {
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+}
+
 /**
  * Forwards requests to the FastAPI backend.
  * Automatically injects the user's authentic dexa_session cookie as Bearer token
  * if no Authorization header was explicitly provided.
  */
 export async function forwardToBackend(url: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers || {});
+  const requestId = headers.get("x-request-id")?.trim() || createRequestId();
+  headers.set("x-request-id", requestId);
+  const isTelemetry = url.includes("/telemetry/");
+
   try {
-    const headers = new Headers(init?.headers || {});
     const authHeader = headers.get("Authorization");
 
     // Inject authentic session token if no auth header, or if it is empty/falsy
@@ -119,18 +127,34 @@ export async function forwardToBackend(url: string, init?: RequestInit): Promise
     // A gateway error (tunnel up, backend down) has no JSON body from FastAPI.
     const isJson = res.headers.get("content-type")?.includes("application/json") ?? false;
     if ((res.status === 502 || res.status === 503 || res.status === 504) && !isJson) {
-      return backendOffline();
+      if (!isTelemetry) {
+        console.error(`[Backend Gateway Error] request_id=${requestId} status=${res.status}`);
+      }
+      return backendOffline(requestId);
     }
     return res;
   } catch (error) {
-    console.error("[Backend Proxy Error]:", error);
-    return backendOffline();
+    if (!isTelemetry) {
+      console.error(`[Backend Proxy Error] request_id=${requestId}:`, error);
+    }
+    return backendOffline(requestId);
   }
 }
 
-function backendOffline(): Response {
-  return new Response(JSON.stringify({ error: BACKEND_OFFLINE_MESSAGE, code: "BACKEND_OFFLINE" }), {
-    status: 503,
-    headers: { "Content-Type": "application/json" },
-  });
+function backendOffline(requestId?: string): Response {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (requestId) {
+    headers["x-request-id"] = requestId;
+  }
+  return new Response(
+    JSON.stringify({
+      error: BACKEND_OFFLINE_MESSAGE,
+      code: "BACKEND_OFFLINE",
+      requestId,
+    }),
+    {
+      status: 503,
+      headers,
+    },
+  );
 }
