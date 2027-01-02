@@ -1,5 +1,8 @@
 import { notFound, redirect } from "next/navigation";
-import { RubricManagementView } from "@/components/features/rubric-management-view";
+import {
+  type RubricItem,
+  RubricManagementView,
+} from "@/components/features/rubric-management-view";
 import { fetchFromBackend } from "@/server/api/backend-client";
 import { auth } from "@/server/auth/auth";
 
@@ -23,7 +26,7 @@ export default async function RubricsPage({ params }: RubricsPageProps) {
   // access on the rubric list itself, so starting it before the ownership check is safe.
   const [classRes, rubricsRes] = await Promise.all([
     fetchFromBackend<{ id: string; name: string; dosenId: string }>(`/classes/${classId}`),
-    fetchFromBackend<any[]>(`/classes/${classId}/rubrics`),
+    fetchFromBackend<RubricItem[]>(`/classes/${classId}/rubrics`),
   ]);
 
   if (!classRes.data) {

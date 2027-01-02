@@ -49,6 +49,7 @@ foto / PDF scan → RapidOCR (lokal, gratis) ── terbaca baik ──→ teks
 - `OCR_ENGINE=auto` (bawaan): RapidOCR dulu; halaman dengan keyakinan di bawah `OCR_VISION_MIN_CONFIDENCE` diteruskan ke model vision. `rapidocr` = lokal saja, `vision` = semua halaman lewat model vision.
 - `OCR_VISION_PROVIDER`: `none` (bawaan), `groq` (`GROQ_VISION_MODEL`, Llama 4 Scout) atau `ollama` (`ollama pull qwen2.5vl:7b`). Dengan Groq, foto halaman dikirim ke layanan luar, termasuk nama/NIM yang tertulis di kertas.
 - Foto diperkecil di browser (sisi terpanjang 2000px) sebelum diunggah, dibaca satu halaman per permintaan, dan disimpan saat dibaca: pengumpulan akhir hanya mengirim referensi halaman.
+- Mahasiswa dapat mengunggah PPTX untuk tugas PowerPoint atau tugas dengan format bebas. Sistem membaca teks dan tabel pada slide. Untuk presentasi lama (.ppt), simpan ulang sebagai .pptx. Gambar pada slide tidak dibaca oleh OCR. Jalankan migrasi Alembic sampai d1e2f3a4b5c6 sebelum mengaktifkan unggahan PPTX.
 - PDF yang sebagian halamannya hasil scan (misalnya lampiran tulisan tangan) ikut dibaca OCR untuk halaman tanpa teks.
 - Batas: `SCAN_MAX_PAGES` (40), `SCAN_MAX_IMAGE_MB` (10), `MAX_FILE_SIZE_MB` (25) untuk dokumen.
 

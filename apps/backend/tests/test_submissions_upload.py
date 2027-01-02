@@ -2,6 +2,7 @@ import io
 from datetime import datetime, timedelta
 
 import docx
+import pptx
 import pypdf
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +12,8 @@ from app.models.enums import AssignmentStatus, ClassRole, Role, SubmissionType
 from app.models.models import Assignment, Class, Enrollment, Submission, SubmissionVersion, User
 from app.security.passwords import hash_password
 from app.security.tokens import create_access_token
+from app.services.evidence_service import split_passages
+from app.services.extractor_service import extract_text_from_buffer
 from app.services.storage_service import storage
 
 
@@ -246,6 +249,89 @@ def test_valid_docx_upload(client, setup_upload_env, db_session):
     ver = db_session.query(SubmissionVersion).filter(SubmissionVersion.id == data["versionId"]).first()
     assert ver.type == SubmissionType.DOCX
     assert "arsitektur microservices" in ver.content
+
+
+PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+def make_slides(empty=False):
+    slides = pptx.Presentation()
+    slide = slides.slides.add_slide(slides.slide_layouts[0])
+    if not empty:
+        slide.shapes.title.text = "Normalisasi tabel"
+        table_slide = slides.slides.add_slide(slides.slide_layouts[6])
+        table = table_slide.shapes.add_table(1, 2, 0, 0, 4000000, 500000).table
+        table.cell(0, 0).text = "Pelanggan"
+        table.cell(0, 1).text = "Alamat"
+    buffer = io.BytesIO()
+    slides.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("kind", [SubmissionType.ANY, SubmissionType.PPTX])
+def test_pptx_round_trip(client, setup_upload_env, db_session, kind):
+    env = setup_upload_env
+    assignment = env["asg_any"]
+    assignment.submissionType = kind
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {env['mhs_token']}"}
+    url = f"/classes/{env['class'].id}/assignments/{assignment.id}/submissions"
+    slides = make_slides()
+    res = client.post(url, headers=headers, files={"file": ("jawaban.PPTX", slides, PPTX_MIME)})
+    assert res.status_code == 201, res.text
+    version = db_session.get(SubmissionVersion, res.json()["versionId"])
+    assert version.type == SubmissionType.PPTX
+    assert version.content == "[Slide 1]\nNormalisasi tabel\n\n[Slide 2]\nPelanggan | Alamat"
+    download = client.get(f"/submissions/{res.json()['submissionId']}/file", headers=headers)
+    assert download.status_code == 200
+    assert download.headers["content-type"] == PPTX_MIME
+    assert download.content == slides
+
+
+def test_pptx_restrictions(client, setup_upload_env, db_session):
+    env = setup_upload_env
+    assignment = env["asg_any"]
+    assignment.submissionType = SubmissionType.PPTX
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {env['mhs_token']}"}
+    url = f"/classes/{env['class'].id}/assignments/{assignment.id}/submissions"
+    assert client.post(url, headers=headers, json={"content": "Teks saja"}).status_code == 400
+    scan = client.post(url + "/ocr-scan", headers=headers, files={"files": ("scan.jpg", b"scan", "image/jpeg")})
+    assert scan.status_code == 400
+    assert "tidak mengizinkan" in scan.text
+    for name, data in [
+        ("lama.ppt", make_slides()),
+        ("kosong.pptx", make_slides(empty=True)),
+        ("palsu.pptx", create_valid_docx_bytes("Word")),
+        ("rusak.pptx", b"broken"),
+        ("dokumen.pdf", create_valid_pdf_bytes()),
+    ]:
+        res = client.post(url, headers=headers, files={"file": (name, data, PPTX_MIME)})
+        assert res.status_code == 400, name
+    assert not db_session.query(Submission).filter_by(assignmentId=assignment.id).count()
+
+
+def test_long_documents_preserve_evidence_positions():
+    """The same 60 sections must survive extraction and remain quotable in each format."""
+    document = docx.Document()
+    slides = pptx.Presentation()
+    pdf = pypdf.PdfWriter()
+    sections = [
+        f"Bagian {i:02d} menjelaskan cara memisahkan tabel pelanggan dan pesanan untuk mengurangi redundansi data."
+        for i in range(1, 61)
+    ]
+    for section in sections:
+        document.add_paragraph(section)
+        slides.slides.add_slide(slides.slide_layouts[0]).shapes.title.text = section
+        pdf.add_page(pypdf.PdfReader(io.BytesIO(create_valid_pdf_bytes(section))).pages[0])
+
+    for kind, write in [("PDF", pdf.write), ("DOCX", document.save), ("PPTX", slides.save)]:
+        buffer = io.BytesIO()
+        write(buffer)
+        text = extract_text_from_buffer(buffer.getvalue(), kind)
+        passages = split_passages(text)
+        assert all(text[p.start : p.end] == p.text for p in passages)
+        assert [s for p in passages for s in sections if s in p.text] == sections, kind
 
 
 def test_valid_text_submission(client, setup_upload_env, db_session):

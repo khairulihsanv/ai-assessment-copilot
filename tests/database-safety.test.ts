@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requireTestDatabaseUrl } from "@/server/config/database-url";
-import { withReleasedGrade } from "@/server/db/public-selects";
+import { releasedGrade } from "@/shared/utils/submission-state";
 
 describe("Disposable test database guard", () => {
   it("accepts the explicit local CI database", () => {
@@ -23,14 +23,12 @@ describe("Disposable test database guard", () => {
 describe("Released grade visibility", () => {
   it("hides RELEASED rows when no pointer is published", () => {
     expect(
-      withReleasedGrade({ releasedGradeId: null, grades: [{ id: "g", status: "RELEASED" }] })
-        .grades,
-    ).toEqual([]);
+      releasedGrade({ releasedGradeId: null, grades: [{ id: "g", status: "RELEASED" }] }),
+    ).toBeUndefined();
   });
   it("hides withdrawn grade even when the pointer still exists", () => {
     expect(
-      withReleasedGrade({ releasedGradeId: "g", grades: [{ id: "g", status: "WITHDRAWN" }] })
-        .grades,
-    ).toEqual([]);
+      releasedGrade({ releasedGradeId: "g", grades: [{ id: "g", status: "WITHDRAWN" }] }),
+    ).toBeUndefined();
   });
 });

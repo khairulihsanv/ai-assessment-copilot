@@ -58,7 +58,7 @@ interface EvaluatorConfig {
 
 export interface AIEvaluation {
   id?: string;
-  suggestedTotalScore: number;
+  suggestedTotalScore: number | null;
   suggestedFeedback: string;
   perCriterionScore: AICriterion[] | unknown;
   evaluatorConfig?: EvaluatorConfig | null;

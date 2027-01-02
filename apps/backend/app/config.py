@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
     S3_KEY_PREFIX: str = ""
-    # One uploaded document (PDF/DOCX). Lab reports with figures are often well over 10 MB.
+    # One uploaded document (PDF/DOCX/PPTX). Lab reports with figures are often well over 10 MB.
     MAX_FILE_SIZE_MB: int = 25
     # Whole request body, all files and form fields together. Refused before it is read (SEC-06).
     MAX_REQUEST_BODY_MB: int = 60

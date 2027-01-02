@@ -79,3 +79,9 @@ Folder besar dan dokumen tidak dihapus tanpa izin. Urutan di bawah aman dikerjak
 ## Cara menyetujui
 
 Balas dengan nomor usulan yang disetujui, misalnya "B1 dan B3 boleh". Setiap usulan dikerjakan sebagai PR terpisah dengan bukti tes.
+
+## 2027-01-02 - Pembersihan folder kerja
+
+Gunakan folder di luar direktori proyek untuk worktree tambahan. Periksa `git worktree list` dan `git status -sb` sebelum membandingkan isi folder dengan branch PR.
+
+Arsip implementasi lama dan spesifikasi landing awal dapat dibaca dengan `git show b6f1bc5:docs/archive/README.md` dan `git ls-tree -r --name-only b6f1bc5 docs/superpowers`. File sumber TypeScript yang tidak lagi diimpor dikeluarkan dari frontend. Validator tes menggunakan kontrak aplikasi dan aturan visibilitas nilai diuji melalui fungsi yang dipakai halaman tugas.

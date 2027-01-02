@@ -40,7 +40,7 @@ export default defineConfig({
         viewport: { width: 375, height: 667 },
         channel: CHANNEL,
       },
-      testMatch: /ui-responsiveness\.spec\.ts/,
+      testMatch: /(?:ui-responsiveness|07-preview)\.spec\.ts/,
     },
   ],
 });

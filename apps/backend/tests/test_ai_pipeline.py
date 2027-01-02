@@ -849,7 +849,7 @@ async def test_rate_limit_is_waited_out_several_times_but_not_forever(monkeypatc
     assert sum(s for s in slept if s > 5) <= llm_client.RATE_LIMIT_MAX_WAIT_SECONDS
 
 
-def test_released_grade_locks_resubmission_until_withdrawn(client, graded_env):
+def test_released_grade_locks_withdrawal_overwrite_and_resubmission(client, graded_env):
     env = graded_env
     dosen = {"Authorization": f"Bearer {env['token']}"}
     mhs = {"Authorization": f"Bearer {env['mhs_token']}"}
@@ -872,10 +872,27 @@ def test_released_grade_locks_resubmission_until_withdrawn(client, graded_env):
         headers=dosen,
         json={"expectedReleasedGradeId": grade_id, "reason": "Dibuka lagi"},
     )
-    assert revert.status_code == 200, revert.text
+    assert revert.status_code == 409, revert.text
+    assert "bersifat final" in revert.json()["detail"]
 
-    reopened = client.post(url, headers=mhs, json={"content": "Versi baru setelah dibuka kembali oleh dosen."})
-    assert reopened.status_code == 201, reopened.text
+    overwrite = client.post(
+        f"/submissions/{env['sub'].id}/finalize",
+        headers=dosen,
+        json={
+            "expectedSubmissionVersionId": env["ver"].id,
+            "expectedReleasedGradeId": grade_id,
+            "finalScore": 50,
+            "finalFeedback": "Percobaan mengubah nilai.",
+        },
+    )
+    assert overwrite.status_code == 409, overwrite.text
+    assert "bersifat final" in overwrite.json()["detail"]
+    retry = client.post(url, headers=mhs, json={"content": "Versi baru setelah percobaan penarikan."})
+    assert retry.status_code == 409, retry.text
+    result = client.get(f"/classes/{env['cls'].id}/assignments/{env['assignment'].id}/result", headers=mhs)
+    assert result.status_code == 200, result.text
+    assert result.json()["grade"]["id"] == grade_id
+    assert result.json()["grade"]["finalScore"] == 80
 
 
 # ---------------------------------------------------------------------------

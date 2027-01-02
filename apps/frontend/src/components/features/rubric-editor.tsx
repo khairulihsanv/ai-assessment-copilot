@@ -692,7 +692,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                         <div className="relative overflow-hidden inline-block">
                           <input
                             type="file"
-                            accept=".pdf,.docx"
+                            accept=".pdf,.docx,.pptx"
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
@@ -700,7 +700,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                               e.target.value = "";
                             }}
                             disabled={loading}
-                            title="Upload PDF atau DOCX untuk mengekstrak teks"
+                            title="Upload PDF, DOCX, atau PPTX untuk mengekstrak teks"
                           />
                           <button
                             type="button"
@@ -708,7 +708,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                             disabled={loading}
                           >
                             <Upload size={12} className="text-muted-foreground" />
-                            <span className="text-[10px]">Upload (PDF/DOCX)</span>
+                            <span className="text-[10px]">Upload (PDF/DOCX/PPTX)</span>
                           </button>
                         </div>
                       </div>
@@ -744,7 +744,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                         <div className="relative overflow-hidden inline-block">
                           <input
                             type="file"
-                            accept=".pdf,.docx"
+                            accept=".pdf,.docx,.pptx"
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
@@ -752,7 +752,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                               e.target.value = "";
                             }}
                             disabled={loading}
-                            title="Upload PDF atau DOCX untuk mengekstrak teks materi"
+                            title="Upload PDF, DOCX, atau PPTX untuk mengekstrak teks materi"
                           />
                           <button
                             type="button"
@@ -760,7 +760,7 @@ export function RubricEditor({ classId, initialData, onSuccess, onCancel }: Rubr
                             disabled={loading}
                           >
                             <Upload size={12} className="text-muted-foreground" />
-                            <span className="text-[10px]">Upload (PDF/DOCX)</span>
+                            <span className="text-[10px]">Upload (PDF/DOCX/PPTX)</span>
                           </button>
                         </div>
                       </div>

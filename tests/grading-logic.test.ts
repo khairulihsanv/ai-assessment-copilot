@@ -1,25 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { withReleasedGrade } from "@/server/db/public-selects";
+import { releasedGrade } from "@/shared/utils/submission-state";
 
 type TestSubmission = {
   releasedGradeId: string | null;
   grades: { id: string; status: string; finalScore: number }[];
 };
 
-describe("withReleasedGrade", () => {
-  it("should return empty grades array if there are no grades", () => {
+describe("releasedGrade", () => {
+  it("should return undefined if there are no grades", () => {
     const submission: TestSubmission = { releasedGradeId: null, grades: [] };
-    const result = withReleasedGrade(submission);
-    expect(result.grades).toHaveLength(0);
+    const result = releasedGrade(submission);
+    expect(result).toBeUndefined();
   });
 
-  it("should return empty grades array if grade is a draft", () => {
+  it("should return undefined if grade is a draft", () => {
     const submission: TestSubmission = {
       releasedGradeId: null,
       grades: [{ id: "g1", status: "DRAFT", finalScore: 100 }],
     };
-    const result = withReleasedGrade(submission);
-    expect(result.grades).toHaveLength(0);
+    const result = releasedGrade(submission);
+    expect(result).toBeUndefined();
   });
 
   it("should return the grade if it is released and matches releasedGradeId", () => {
@@ -30,18 +30,17 @@ describe("withReleasedGrade", () => {
         { id: "g2", status: "DRAFT", finalScore: 90 },
       ],
     };
-    const result = withReleasedGrade(submission);
-    expect(result.grades).toHaveLength(1);
-    expect(result.grades[0].id).toBe("g1");
+    const result = releasedGrade(submission);
+    expect(result?.id).toBe("g1");
   });
 
-  it("should return empty if releasedGradeId does not match the released grade", () => {
+  it("should return undefined if releasedGradeId does not match the released grade", () => {
     const submission: TestSubmission = {
       releasedGradeId: "g2",
       grades: [{ id: "g1", status: "RELEASED", finalScore: 80 }],
     };
-    const result = withReleasedGrade(submission);
-    expect(result.grades).toHaveLength(0);
+    const result = releasedGrade(submission);
+    expect(result).toBeUndefined();
   });
 
   it("should return the grade even if the score is 0", () => {
@@ -49,8 +48,7 @@ describe("withReleasedGrade", () => {
       releasedGradeId: "g1",
       grades: [{ id: "g1", status: "RELEASED", finalScore: 0 }],
     };
-    const result = withReleasedGrade(submission);
-    expect(result.grades).toHaveLength(1);
-    expect(result.grades[0].finalScore).toBe(0);
+    const result = releasedGrade(submission);
+    expect(result?.finalScore).toBe(0);
   });
 });

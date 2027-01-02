@@ -18,6 +18,8 @@ import {
   type ReviewableSubmission,
   submissionState,
 } from "@/shared/utils";
+import { FORMAT_LABEL, type SubmissionFormat } from "@/shared/utils/submission-format";
+import { releasedGrade } from "@/shared/utils/submission-state";
 
 interface AssignmentDetailPageProps {
   params: Promise<{ classId: string; assignmentId: string }>;
@@ -55,21 +57,31 @@ interface Criterion {
   maxScore: number;
 }
 
+interface AssignmentDetail {
+  title: string;
+  instructions: string;
+  dueDate: string;
+  maxScore: number;
+  submissionType: SubmissionFormat;
+  allowScan?: boolean;
+  class: {
+    name: string;
+    dosenId: string;
+    dosen: { name: string };
+    enrollments?: { user?: { id: string; name: string | null; email: string } }[];
+  };
+  submissions: Submission[];
+  rubric: { title: string; criteria: Criterion[] } | null;
+}
+
 export const metadata = {
   title: "Detail tugas — Dexa Assessment",
-};
-
-const FORMAT_LABEL: Record<string, string> = {
-  ANY: "Teks atau file",
-  TEXT: "Teks",
-  PDF: "PDF",
-  DOCX: "Word",
 };
 
 function StatusBadge({ sub }: { sub: Submission }) {
   const state = submissionState(sub);
   if (state === "released") {
-    const grade = sub.grades.find((g) => g.id === sub.releasedGradeId);
+    const grade = releasedGrade(sub);
     return <Badge variant="decision">Nilai {formatScore(grade?.finalScore)}</Badge>;
   }
   if (state === "draft") {
@@ -85,10 +97,13 @@ export default async function AssignmentDetailPage({ params }: AssignmentDetailP
   if (!session?.user) redirect("/login");
 
   const { classId, assignmentId } = await params;
-  const res = await fetchFromBackend(`/classes/${classId}/assignments/${assignmentId}`, {
-    userId: session.user.id,
-    role: session.user.role,
-  });
+  const res = await fetchFromBackend<AssignmentDetail>(
+    `/classes/${classId}/assignments/${assignmentId}`,
+    {
+      userId: session.user.id,
+      role: session.user.role,
+    },
+  );
 
   if (res.status === 404) notFound();
   if (res.status === 403) redirect("/classes");
@@ -367,18 +382,11 @@ function StudentWork({
   assignmentId,
 }: {
   submission: Submission | undefined;
-  assignment: {
-    maxScore: number;
-    submissionType: "TEXT" | "PDF" | "DOCX" | "ANY";
-    allowScan?: boolean;
-    class: { dosen: { name: string } };
-  };
+  assignment: AssignmentDetail;
   classId: string;
   assignmentId: string;
 }) {
-  const released = submission?.grades.find(
-    (g) => g.id === submission.releasedGradeId && g.status === "RELEASED",
-  );
+  const released = releasedGrade(submission);
 
   if (released) {
     return (

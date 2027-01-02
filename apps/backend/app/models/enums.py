@@ -16,6 +16,7 @@ class SubmissionType(str, enum.Enum):
     TEXT = "TEXT"
     PDF = "PDF"
     DOCX = "DOCX"
+    PPTX = "PPTX"
     ANY = "ANY"
     SCAN = "SCAN"
 

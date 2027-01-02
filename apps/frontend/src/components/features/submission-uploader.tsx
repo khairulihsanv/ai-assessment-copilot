@@ -10,15 +10,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUploadProgress } from "@/hooks/useUploadProgress";
 import { getUploadTicket } from "@/lib/upload-ticket";
 import { fileSizeToString, MAX_FILE_SIZE, MAX_FILE_SIZE_MB } from "@/shared/utils";
+import { documentExtensions, type SubmissionFormat } from "@/shared/utils/submission-format";
 import { ScanSubmissionPanel } from "./scan-submission-panel";
 
 interface SubmissionUploaderProps {
   classId: string;
   assignmentId: string;
-  allowedType: "TEXT" | "PDF" | "DOCX" | "ANY" | "SCAN";
+  allowedType: SubmissionFormat;
   allowScan?: boolean;
   existingSubmission?: {
-    type: "TEXT" | "PDF" | "DOCX" | "ANY" | "SCAN" | string;
+    type: string;
     content?: string | null;
     fileName?: string | null;
     submittedAt: Date | string;
@@ -38,13 +39,14 @@ export function SubmissionUploader({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { progress, uploading, error: uploadError, startUpload } = useUploadProgress();
 
+  const extensions = documentExtensions(allowedType);
   const canScan =
     allowScan && (allowedType === "ANY" || allowedType === "PDF" || allowedType === "SCAN");
 
   const [activeTab, setActiveTab] = useState<"file" | "text" | "scan">(
     allowedType === "SCAN"
       ? "scan"
-      : allowedType === "TEXT" || existingSubmission?.type === "TEXT"
+      : allowedType === "TEXT" || (allowedType === "ANY" && existingSubmission?.type === "TEXT")
         ? "text"
         : "file",
   );
@@ -74,23 +76,8 @@ export function SubmissionUploader({
     }
 
     const name = file.name.toLowerCase();
-    const isPdf = name.endsWith(".pdf");
-    const isDocx = name.endsWith(".docx");
-
-    if (allowedType === "PDF" && !isPdf) {
-      setErrorMessage("Hanya file PDF (.pdf) yang diperbolehkan untuk tugas ini.");
-      return;
-    }
-
-    if (allowedType === "DOCX" && !isDocx) {
-      setErrorMessage("Hanya file Microsoft Word (.docx) yang diperbolehkan untuk tugas ini.");
-      return;
-    }
-
-    if (!isPdf && !isDocx) {
-      setErrorMessage(
-        "Format file tidak didukung. Harap unggah dokumen PDF (.pdf) atau Word (.docx).",
-      );
+    if (!extensions.some((ext) => name.endsWith(ext))) {
+      setErrorMessage(`Format file tidak didukung. Pilih ${extensions.join(", ")}.`);
       return;
     }
 
@@ -255,7 +242,7 @@ export function SubmissionUploader({
             router.refresh();
             onSuccess?.();
           }}
-          onCancel={() => setActiveTab(allowedType === "TEXT" ? "text" : "file")}
+          onCancel={() => setActiveTab(allowedType === "SCAN" ? "scan" : "file")}
         />
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -266,9 +253,7 @@ export function SubmissionUploader({
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileChange}
-                accept={
-                  allowedType === "PDF" ? ".pdf" : allowedType === "DOCX" ? ".docx" : ".pdf,.docx"
-                }
+                accept={extensions.join(",")}
                 className="hidden"
               />
 
@@ -293,9 +278,7 @@ export function SubmissionUploader({
                     <span className="text-primary hover:underline">pilih file</span>
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Format didukung:{" "}
-                    {allowedType === "ANY" ? "PDF (.pdf) atau Word (.docx)" : allowedType} •
-                    Maksimal {MAX_FILE_SIZE_MB}MB
+                    Format didukung: {extensions.join(", ")} • Maksimal {MAX_FILE_SIZE_MB}MB
                   </p>
                 </button>
               ) : (

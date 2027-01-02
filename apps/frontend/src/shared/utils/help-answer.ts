@@ -49,7 +49,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     keywords: ["upload", "unggah", "format", "pdf", "docx", "file", "kumpul"],
-    text: "Jawaban bisa ditulis langsung, diunggah sebagai PDF atau DOCX, atau difoto. Pilih caranya di halaman tugas, lalu klik “Kumpulkan Tugas”.",
+    text: "Ikuti format yang diminta dosen. Anda bisa mengetik jawaban, memotret lembar jawaban, atau mengunggah dokumen (PDF, DOCX, PPTX). Lalu klik “Kumpulkan Tugas”.",
     source: "Panduan › Mahasiswa › Kumpulkan jawaban",
   },
   {

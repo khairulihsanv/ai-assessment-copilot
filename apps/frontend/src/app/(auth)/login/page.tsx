@@ -4,13 +4,9 @@ import { Loader2, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AuthAlert, AuthField } from "@/components/auth/auth-field";
+import { RolePreviews } from "@/components/role-previews";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { getErrorMessage } from "@/shared/utils/api-error";
-
-const DEMO = {
-  DOSEN: { email: "dosen.demo@example.com", password: "Dosen@12345" },
-  MAHASISWA: { email: "mahasiswa.demo@example.com", password: "Mhs@12345" },
-} as const;
 
 export default function LoginPage() {
   const searchParams = useQueryParams();
@@ -29,18 +25,7 @@ export default function LoginPage() {
       setError("Email atau kata sandi tidak cocok. Silakan periksa kembali.");
     const emailParam = searchParams.get("email");
     if (emailParam) setEmail(emailParam);
-    const role = searchParams.get("role")?.toUpperCase();
-    if (searchParams.get("demo") === "true" && (role === "DOSEN" || role === "MAHASISWA")) {
-      setEmail(DEMO[role].email);
-      setPassword(DEMO[role].password);
-    }
   }, [searchParams]);
-
-  const fillDemo = (role: keyof typeof DEMO) => {
-    setEmail(DEMO[role].email);
-    setPassword(DEMO[role].password);
-    setError("");
-  };
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -148,29 +133,7 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <div className="space-y-3 short:space-y-2">
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span aria-hidden="true" className="h-px flex-1 bg-border" />
-          atau coba akun demo
-          <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => fillDemo("DOSEN")}
-            className="min-h-11 short:min-h-10 rounded-xl border border-border px-1 text-sm font-medium hover:bg-muted sm:px-3"
-          >
-            Isi akun dosen
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemo("MAHASISWA")}
-            className="min-h-11 short:min-h-10 rounded-xl border border-border px-1 text-sm font-medium hover:bg-muted sm:px-3"
-          >
-            Isi akun mahasiswa
-          </button>
-        </div>
-      </div>
+      <RolePreviews />
 
       <p className="text-center text-sm text-muted-foreground">
         Belum punya akun?{" "}
