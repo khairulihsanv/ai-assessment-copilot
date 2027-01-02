@@ -80,6 +80,8 @@ class User(Base):
     avatarUrl = Column(String, nullable=True)
     # Raised on logout: every token signed with an older value stops working (SEC-09).
     tokenVersion = Column(Integer, default=0, server_default="0", nullable=False)
+    isActive = Column(Boolean, default=True, server_default="true", nullable=False)
+    lastLoginAt = Column(UTCDateTime, nullable=True)
     createdAt = Column(UTCDateTime, default=func.now(), nullable=False)
 
     # Relationships
@@ -629,3 +631,79 @@ class AIUsage(Base):
     created_at = Column(UTCDateTime, default=func.now(), nullable=False)
 
     __table_args__ = (Index("ix_ai_usage_created_use_case", "created_at", "use_case"),)
+
+
+class ErrorEvent(Base):
+    """Deduplicated error records from backend, frontend BFF/client, AI, and OCR pipelines.
+
+    Never stores student answers, passwords, tokens, or scan images.
+    """
+
+    __tablename__ = "error_events"
+
+    id = Column(String, primary_key=True, default=generate_id)
+    fingerprint = Column(String, nullable=False, index=True)
+    source = Column(String, nullable=False, index=True)
+    severity = Column(String, nullable=False, default="ERROR", server_default="ERROR")
+    status = Column(String, nullable=False, default="OPEN", server_default="OPEN", index=True)
+    requestId = Column(String, nullable=True, index=True)
+    method = Column(String, nullable=True)
+    route = Column(String, nullable=True)
+    httpStatus = Column(Integer, nullable=True)
+    errorType = Column(String, nullable=True)
+    message = Column(Text, nullable=True)
+    stackTrace = Column(Text, nullable=True)
+    userId = Column(String, nullable=True)
+    userRole = Column(String, nullable=True)
+    meta = Column(JsonType, nullable=True)
+    occurrences = Column(Integer, nullable=False, default=1, server_default="1")
+    firstSeenAt = Column(UTCDateTime, nullable=False, default=func.now())
+    lastSeenAt = Column(UTCDateTime, nullable=False, default=func.now(), index=True)
+    resolvedById = Column(String, nullable=True)
+    resolvedAt = Column(UTCDateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_error_events_status_last_seen", "status", "lastSeenAt"),
+        Index("ix_error_events_source_last_seen", "source", "lastSeenAt"),
+    )
+
+
+class ActivityLog(Base):
+    """Chronological user & admin activity log book without sensitive payloads."""
+
+    __tablename__ = "activity_logs"
+
+    id = Column(String, primary_key=True, default=generate_id)
+    actorId = Column(String, nullable=True, index=True)
+    actorName = Column(String, nullable=True)
+    actorRole = Column(String, nullable=True, index=True)
+    action = Column(String, nullable=False, index=True)
+    targetType = Column(String, nullable=True)
+    targetId = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="SUCCESS", server_default="SUCCESS")
+    requestId = Column(String, nullable=True, index=True)
+    ipAddress = Column(String, nullable=True)
+    meta = Column(JsonType, nullable=True)
+    createdAt = Column(UTCDateTime, nullable=False, default=func.now(), index=True)
+
+    __table_args__ = (Index("ix_activity_logs_action_created", "action", "createdAt"),)
+
+
+class HttpMetricHourly(Base):
+    """Aggregated hourly HTTP traffic and latency per route template."""
+
+    __tablename__ = "http_metrics_hourly"
+
+    id = Column(String, primary_key=True, default=generate_id)
+    bucketStart = Column(UTCDateTime, nullable=False, index=True)
+    method = Column(String, nullable=False)
+    route = Column(String, nullable=False)
+    totalCount = Column(Integer, nullable=False, default=0, server_default="0")
+    error4xxCount = Column(Integer, nullable=False, default=0, server_default="0")
+    error5xxCount = Column(Integer, nullable=False, default=0, server_default="0")
+    totalDurationMs = Column(Float, nullable=False, default=0.0, server_default="0")
+    maxDurationMs = Column(Float, nullable=False, default=0.0, server_default="0")
+
+    __table_args__ = (
+        UniqueConstraint("bucketStart", "method", "route", name="http_metrics_hourly_bucket_method_route_key"),
+    )

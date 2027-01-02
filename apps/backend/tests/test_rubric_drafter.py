@@ -23,7 +23,7 @@ def _assignment_without_rubric(client, dosen):
         json={
             "title": "Normalisasi",
             "instructions": "Jelaskan tujuan normalisasi dan bentuk normal kedua.",
-            "dueDate": "2026-12-31T23:59:59Z",
+            "dueDate": "2099-12-31T23:59:59Z",
             "maxScore": 100.0,
             "status": "PUBLISHED",
         },

@@ -1,3 +1,4 @@
+from app.routers.admin import admin_router
 from app.routers.admin_ai import admin_ai_router
 from app.routers.ai import ai_router
 from app.routers.analytics import analytics_router
@@ -11,9 +12,11 @@ from app.routers.health import health_router
 from app.routers.reference_sets import reference_sets_router
 from app.routers.rubrics import rubrics_router
 from app.routers.submissions import submissions_router
+from app.routers.telemetry import telemetry_router
 
 __all__ = [
     "admin_ai_router",
+    "admin_router",
     "ai_router",
     "analytics_router",
     "assignments_router",
@@ -26,4 +29,5 @@ __all__ = [
     "reference_sets_router",
     "rubrics_router",
     "submissions_router",
+    "telemetry_router",
 ]

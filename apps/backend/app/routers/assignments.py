@@ -44,6 +44,7 @@ from app.security.dependencies import PURPOSE_REFERENCE_DOCUMENT, get_current_us
 from app.security.rate_limit import rate_limit
 from app.services.chunker_service import chunk_text
 from app.services.extractor_service import extract_text_from_buffer
+from app.services.observability import record_activity
 from app.services.storage_service import storage
 
 assignments_router = APIRouter(tags=["assignments"])
@@ -287,6 +288,13 @@ def create_assignment(
     db.add(new_assign)
     db.commit()
     db.refresh(new_assign)
+    record_activity(
+        action="ASSIGNMENT_CREATE",
+        actor=current_user,
+        target_type="ASSIGNMENT",
+        target_id=str(new_assign.id),
+        meta={"classId": class_id, "title": str(new_assign.title)},
+    )
 
     return {
         "id": new_assign.id,
@@ -616,6 +624,16 @@ def update_assignment(
 
     db.commit()
     db.refresh(assignment)
+    record_activity(
+        action="ASSIGNMENT_UPDATE",
+        actor=current_user,
+        target_type="ASSIGNMENT",
+        target_id=str(assignment.id),
+        meta={
+            "classId": class_id,
+            "status": assignment.status.value if hasattr(assignment.status, "value") else str(assignment.status),
+        },
+    )
 
     return {
         "id": assignment.id,
@@ -651,8 +669,17 @@ def delete_assignment(
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
+    a_id = str(assignment.id)
+    a_title = str(assignment.title)
     db.delete(assignment)
     db.commit()
+    record_activity(
+        action="ASSIGNMENT_DELETE",
+        actor=current_user,
+        target_type="ASSIGNMENT",
+        target_id=a_id,
+        meta={"classId": class_id, "title": a_title},
+    )
 
     return {"success": True, "message": "Tugas berhasil dihapus"}
 

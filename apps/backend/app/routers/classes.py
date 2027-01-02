@@ -23,6 +23,7 @@ from app.schemas.class_schemas import (
 )
 from app.security.dependencies import get_current_user
 from app.security.rate_limit import rate_limit
+from app.services.observability import record_activity
 
 classes_router = APIRouter(prefix="/classes", tags=["classes"])
 
@@ -107,6 +108,13 @@ def create_class(
     db.add(new_class)
     db.commit()
     db.refresh(new_class)
+    record_activity(
+        action="CLASS_CREATE",
+        actor=current_user,
+        target_type="CLASS",
+        target_id=str(new_class.id),
+        meta={"name": str(new_class.name)},
+    )
 
     return {
         "id": new_class.id,
@@ -167,6 +175,13 @@ def join_class(
     )
     db.add(enrollment)
     db.commit()
+    record_activity(
+        action="CLASS_JOIN",
+        actor=current_user,
+        target_type="CLASS",
+        target_id=str(cls.id),
+        meta={"name": str(cls.name)},
+    )
 
     return {"success": True, "classId": cls.id, "className": cls.name}
 
@@ -441,8 +456,17 @@ def delete_class(
     if not cls or cls.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Kelas tidak ditemukan")
 
+    cls_id = str(cls.id)
+    cls_name = str(cls.name)
     db.delete(cls)
     db.commit()
+    record_activity(
+        action="CLASS_DELETE",
+        actor=current_user,
+        target_type="CLASS",
+        target_id=cls_id,
+        meta={"name": cls_name},
+    )
 
     return {"success": True}
 

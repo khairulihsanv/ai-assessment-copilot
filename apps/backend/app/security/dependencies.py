@@ -177,6 +177,12 @@ def _authenticate(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if not getattr(user, "isActive", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akun Anda dinonaktifkan oleh administrator.",
+        )
+
     # User's role and permissions are strictly derived from the validated database record
     return user
 
@@ -195,3 +201,4 @@ def require_roles(allowed_roles: list[Role]) -> Callable:
 
 require_dosen = require_roles([Role.DOSEN])
 require_mahasiswa = require_roles([Role.MAHASISWA])
+require_admin = require_roles([Role.ADMIN])

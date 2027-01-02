@@ -44,6 +44,8 @@ class UserResponse(BaseModel):
     email: str
     role: Role
     avatarUrl: str | None = None
+    isActive: bool = True
+    lastLoginAt: datetime | None = None
     createdAt: datetime
 
 
