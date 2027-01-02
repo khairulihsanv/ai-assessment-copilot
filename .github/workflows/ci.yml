@@ -82,7 +82,7 @@ jobs:
         run: npx biome check .
 
       - name: Typecheck
-        run: npm run typecheck -w packages/contracts -w apps/frontend
+        run: npm run typecheck -w packages/contracts -w apps/frontend -w apps/admin
 
       # Skrip root (seed E2E, harness, verify-real-ai) dan tes di tests/.
       - name: Typecheck skrip dan tes root
@@ -91,8 +91,11 @@ jobs:
       - name: Unit tests
         run: npx vitest run
 
-      - name: Production build
+      - name: Production build (frontend)
         run: npm run build -w apps/frontend
+
+      - name: Production build (admin)
+        run: npm run build -w apps/admin
 
   backend:
     name: Backend (pytest, mypy)
