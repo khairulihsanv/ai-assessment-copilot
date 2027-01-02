@@ -8,6 +8,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import (
@@ -259,7 +260,7 @@ async def ocr_scan_preview(
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
-    if not assignment.allowScan and assignment.submissionType not in (SubmissionType.ANY, SubmissionType.SCAN):
+    if not _accepts_scan(assignment):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Fitur scan tidak diizinkan untuk penugasan ini oleh dosen. Penugasan tidak mengizinkan pengumpulan berbasis scan.",
@@ -639,7 +640,7 @@ async def _parse_submission_request(request: Request, user_id: str, assignment_i
 
 async def _prepare_scan(assignment: Assignment, sub: _SubmissionForm, assignment_id: str) -> _PreparedVersion:
     """PATH A: a multi-page scan, confirmed page by page by the student."""
-    if not assignment.allowScan and assignment.submissionType not in (SubmissionType.ANY, SubmissionType.SCAN):
+    if not _accepts_scan(assignment):
         raise _bad_request("Penugasan ini tidak mengizinkan pengumpulan via Scan/Foto.")
     if not sub.pages_meta or len(sub.pages_meta) == 0:
         raise _bad_request("Metadata halaman scan kosong atau tidak valid.")
@@ -702,19 +703,31 @@ async def _prepare_scan(assignment: Assignment, sub: _SubmissionForm, assignment
     return prepared
 
 
+DOCUMENT_MIME = {
+    SubmissionType.PDF: "application/pdf",
+    SubmissionType.DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    SubmissionType.PPTX: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
+
+
+def _accepts_scan(assignment: Assignment) -> bool:
+    return bool(assignment.allowScan) and assignment.submissionType in (
+        SubmissionType.ANY,
+        SubmissionType.PDF,
+        SubmissionType.SCAN,
+    )
+
+
 def _document_type(assignment: Assignment, file_bytes: bytes, filename: str | None) -> SubmissionType:
     if len(file_bytes) == 0:
         raise _bad_request("File yang diunggah kosong")
     if len(file_bytes) > _max_upload_bytes():
         raise _bad_request(f"Ukuran file melebihi batas maksimum {settings.MAX_FILE_SIZE_MB}MB")
 
-    lower = filename.lower() if filename else ""
-    if lower.endswith(".pdf"):
-        sub_type = SubmissionType.PDF
-    elif lower.endswith(".docx"):
-        sub_type = SubmissionType.DOCX
-    else:
-        raise _bad_request("Format file tidak didukung. Harap unggah file .pdf atau .docx")
+    extension = Path(filename or "").suffix[1:].upper()
+    sub_type = next((kind for kind in DOCUMENT_MIME if kind.value == extension), None)
+    if sub_type is None:
+        raise _bad_request("Format file tidak didukung. Harap unggah file .pdf, .docx atau .pptx")
 
     if assignment.submissionType == SubmissionType.TEXT:
         raise _bad_request("Tugas ini hanya menerima pengumpulan jawaban teks")
@@ -752,7 +765,7 @@ async def _extract_document_text(prepared: _PreparedVersion, file_bytes: bytes) 
 
 
 async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_bytes: bytes) -> _PreparedVersion:
-    """PATH B: a single PDF or DOCX file."""
+    """PATH B: a single PDF, DOCX or PPTX file."""
     prepared = _PreparedVersion(type=_document_type(assignment, file_bytes, sub.filename), content="")
     await _extract_document_text(prepared, file_bytes)
 
@@ -769,6 +782,7 @@ async def _prepare_document(assignment: Assignment, sub: _SubmissionForm, file_b
             prepared.ocr_status = "SUCCESS"
             prepared.page_count = len(prepared.scanned_pdf_pages)
         else:
+
             def _count_pdf_pages(raw: bytes) -> int:
                 import io
 
@@ -798,10 +812,8 @@ def _prepare_text(assignment: Assignment, content: str | None) -> _PreparedVersi
     """PATH C: an answer typed in the browser."""
     if not content or not content.strip():
         raise _bad_request("Harap unggah file atau masukkan teks jawaban")
-    if assignment.submissionType == SubmissionType.PDF:
-        raise _bad_request("Tugas ini memerlukan pengumpulan berupa file PDF")
-    if assignment.submissionType == SubmissionType.DOCX:
-        raise _bad_request("Tugas ini memerlukan pengumpulan berupa file DOCX")
+    if assignment.submissionType not in (SubmissionType.TEXT, SubmissionType.ANY):
+        raise _bad_request(f"Tugas ini memerlukan pengumpulan berupa file {assignment.submissionType.value}")
     if len(content.encode("utf-8")) > 10 * 1024 * 1024:
         raise _bad_request("Ukuran teks jawaban melebihi batas maksimum 10MB")
     return _PreparedVersion(type=SubmissionType.TEXT, content=content.strip())
@@ -1287,7 +1299,7 @@ DRAFTED_CRITERIA_ESTIMATE = 4
 
 
 def _load_gradable_submission(submission_id: str, current_user: User, db: Session) -> _GradingContext | _RubricNeeded:
-    """Shared validation for POST /grade and GET /grade/stream."""
+    """Shared validation for POST /grade and POST /grade/stream."""
     sub = _load_owned_submission(submission_id, current_user, db)
 
     active_ver = db.query(SubmissionVersion).filter(SubmissionVersion.id == sub.activeVersionId).first()
@@ -1510,50 +1522,58 @@ async def _draft_job(loaded: _GradingContext | _RubricNeeded, job: grading_jobs.
     return await run_in_threadpool(_save_evaluation, ctx, result, reference_blocks)
 
 
-@submissions_router.get(
+@submissions_router.post(
     "/submissions/{submission_id}/grade/stream",
+    status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))],
 )
-async def grade_submission_stream(
+async def start_grade_submission_stream(
     submission_id: str,
-    request: Request,
-    attach: bool = False,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Follow the draft of a submission, starting it unless ``attach`` is set.
+    """Start (or reuse) an AI draft background job. Clients follow progress via GET /grade/stream."""
+    loaded = _load_gradable_submission(submission_id, current_user, db)
+    record_activity(
+        action="AI_DRAFT_START",
+        actor=current_user,
+        target_type="SUBMISSION",
+        target_id=submission_id,
+        meta={"stream": True},
+    )
+    criteria_count = len(loaded.criteria) if isinstance(loaded, _GradingContext) else DRAFTED_CRITERIA_ESTIMATE
+    job = grading_jobs.start(
+        submission_id,
+        lambda j: _draft_job(loaded, j),
+        expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * criteria_count,
+        owner_id=current_user.id,
+    )
+    return {"started": True, **job.snapshot()}
 
-    The draft runs as a background job: closing this stream leaves it running, and it is
-    saved when it finishes. ``attach`` is for a page that reopens and must not start a run.
+
+@submissions_router.get("/submissions/{submission_id}/grade/stream")
+async def grade_submission_stream(
+    submission_id: str,
+    request: Request,
+    attach: bool = True,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only SSE stream following an already-started AI draft job.
+
+    Safe GET: never starts a grading job or spends AI tokens (CSRF Low hardening).
+    Start the job first with ``POST /submissions/{submission_id}/grade/stream``.
     """
-    if attach:
-        _load_owned_submission(submission_id, current_user, db)
-        job = grading_jobs.get(submission_id)
-    else:
-        loaded = _load_gradable_submission(submission_id, current_user, db)
-        record_activity(
-            action="AI_DRAFT_START",
-            actor=current_user,
-            target_type="SUBMISSION",
-            target_id=submission_id,
-            meta={"stream": True},
-        )
-        criteria_count = len(loaded.criteria) if isinstance(loaded, _GradingContext) else DRAFTED_CRITERIA_ESTIMATE
-        job = grading_jobs.start(
-            submission_id,
-            lambda j: _draft_job(loaded, j),
-            expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * criteria_count,
-            owner_id=current_user.id,
-        )
+    _ = attach
+    _load_owned_submission(submission_id, current_user, db)
+    job = grading_jobs.get(submission_id)
 
     async def event_generator():
         if job is None:
             yield _sse("done", {"success": True, "aiEvaluation": None})
             return
         sent = 0
-        if attach:
-            sent = len(job.history)
-            yield _sse("status", job.snapshot())
+        yield _sse("status", job.snapshot())
         while True:
             for frame in job.history[sent:]:
                 sent += 1
@@ -1804,7 +1824,7 @@ def revert_finalize_grade(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    # Locked like finalize_grade, so a withdrawal and a release cannot both pass the check.
+    # Older clients may still request withdrawal. Check ownership before returning the conflict.
     sub = db.query(Submission).filter(Submission.id == submission_id).with_for_update().first()
     if not sub or sub.assignment.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
@@ -1816,21 +1836,6 @@ def revert_finalize_grade(
         status_code=status.HTTP_409_CONFLICT,
         detail="Nilai yang sudah dirilis bersifat final dan tidak dapat ditarik kembali.",
     )
-
-    curr_grade = (
-        db.query(GradeRevision)
-        .filter(GradeRevision.id == req.expectedReleasedGradeId, GradeRevision.submissionId == submission_id)
-        .first()
-    )
-    if curr_grade:
-        curr_grade.status = "WITHDRAWN"
-        if req.reason:
-            curr_grade.changeReason = req.reason
-
-    sub.releasedGradeId = None
-    db.commit()
-
-    return {"success": True, "message": "Nilai berhasil ditarik kembali"}
 
 
 @submissions_router.get("/submissions/{submission_id}/file")
@@ -1866,11 +1871,7 @@ def download_submission_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File tidak ditemukan")
 
     file_bytes = storage.get_sync(ver.fileUrl)
-    media_type = (
-        "application/pdf"
-        if ver.type in (SubmissionType.PDF, SubmissionType.SCAN)
-        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    )
+    media_type = DOCUMENT_MIME.get(SubmissionType(ver.type), "application/pdf")
 
     return Response(
         content=file_bytes,
@@ -1918,7 +1919,8 @@ def get_submission_page_image(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Halaman gambar tidak ditemukan")
 
     file_bytes = storage.get_sync(page.imageUrl)
-    media_type = page.mimeType or "image/jpeg"
+    allowed_image_mimes = {"image/jpeg", "image/png", "image/webp"}
+    media_type = page.mimeType if page.mimeType in allowed_image_mimes else "image/jpeg"
 
     return Response(
         content=file_bytes,

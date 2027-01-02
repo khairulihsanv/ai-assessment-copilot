@@ -10,7 +10,7 @@ Portal khusus admin berada di workspace **`apps/admin`** (Next.js 16) dan terpis
    cd apps/backend
    alembic upgrade head
    ```
-   Migrasi baru yang masuk: `e2f3a4b5c6d7` (menambah `users.isActive`, `users.lastLoginAt`, serta tabel `error_events`, `activity_logs`, `http_metrics_hourly`).
+   Migrasi baru yang masuk: `d1e2f3a4b5c6` (dukungan PPTX dari `master`) → `e2f3a4b5c6d7` (menambah `users.isActive`, `users.lastLoginAt`, serta tabel `error_events`, `activity_logs`, `http_metrics_hourly`).
 3. Tambahkan domain Vercel admin (mis. `https://dexa-admin.vercel.app`) ke environment variable `CORS_ORIGINS` backend jika suatu saat ada request langsung dari browser admin.
 4. Pastikan sudah ada minimal 1 akun `ADMIN` (dibuat lewat CLI, bukan form register publik):
    ```bash

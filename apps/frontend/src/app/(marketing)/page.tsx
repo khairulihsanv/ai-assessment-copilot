@@ -2,14 +2,15 @@ import Link from "next/link";
 import { Brand } from "@/components/brand";
 import { DexaAssistant, type SupportContact } from "@/components/landing/dexa-assistant";
 import { GuidePanel } from "@/components/landing/guide-panel";
+import { RolePreviews } from "@/components/role-previews";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/shared/utils";
 import "./landing.css";
 
 /*
  * Landing: what Dexa is (hero), how to use it per role (panduan) and short answers (FAQ),
- * with Asisten Dexa in the corner. Server-rendered; only the guide and the assistant are
- * client islands, and neither calls the server.
+ * with Asisten Dexa in the corner. Server-rendered; the guide, previews and assistant are
+ * client islands, and none calls the server.
  */
 
 const FAQ = [
@@ -19,7 +20,7 @@ const FAQ = [
   },
   {
     q: "Format jawaban apa yang diterima?",
-    a: "Jawaban yang ditulis langsung, dokumen PDF atau DOCX, atau foto lembar jawaban.",
+    a: "Dosen menentukan format tugas. Pilihannya meliputi teks langsung, foto lembar jawaban, dan dokumen PDF, DOCX, atau PPTX.",
   },
   {
     q: "Kalau draf AI gagal?",
@@ -99,6 +100,9 @@ export default function LandingPage() {
             Pilih peran Anda. Setiap langkah menunjukkan tombol yang perlu diklik di Dexa.
           </p>
           <GuidePanel />
+          <div className="mx-auto mt-8 max-w-md">
+            <RolePreviews />
+          </div>
         </section>
 
         <section

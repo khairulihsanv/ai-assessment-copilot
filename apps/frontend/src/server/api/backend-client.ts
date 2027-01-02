@@ -10,7 +10,7 @@ export interface BackendClientOptions extends RequestInit {
   token?: string;
 }
 
-export async function fetchFromBackend<T = any>(
+export async function fetchFromBackend<T = unknown>(
   path: string,
   init?: BackendClientOptions,
 ): Promise<{

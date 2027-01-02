@@ -9,8 +9,12 @@ const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:3001";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { email, password } = body;
+    const body = (await request.json().catch(() => null)) as {
+      email?: unknown;
+      password?: unknown;
+    } | null;
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
 
     if (!email || !password) {
       return NextResponse.json(
@@ -23,7 +27,7 @@ export async function POST(request: Request) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS),
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      body: JSON.stringify({ email, password }),
     });
 
     const data = await backendRes.json().catch(() => ({}));

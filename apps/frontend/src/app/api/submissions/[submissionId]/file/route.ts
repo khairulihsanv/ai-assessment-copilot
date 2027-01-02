@@ -35,6 +35,7 @@ export async function GET(
       "Content-Type": res.headers.get("content-type") || "application/octet-stream",
       "Content-Disposition": res.headers.get("content-disposition") || "attachment",
       "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

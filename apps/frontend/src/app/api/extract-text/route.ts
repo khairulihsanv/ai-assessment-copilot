@@ -10,6 +10,12 @@ export async function POST(request: Request) {
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (session.user.role !== "DOSEN" && session.user.role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Hanya dosen atau admin yang dapat mengekstrak teks" },
+        { status: 403 },
+      );
+    }
 
     const token = signInternalToken(session.user);
     const contentType = request.headers.get("content-type") || "";
@@ -32,7 +38,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Error extracting text:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Gagal mengekstrak teks dari file." },
+      { error: "Gagal mengekstrak teks dari file." },
       { status: 500 },
     );
   }

@@ -7,6 +7,13 @@ interface NewAssignmentPageProps {
   params: Promise<{ classId: string }>;
 }
 
+interface AssignmentClass {
+  id: string;
+  name: string;
+  dosenId: string;
+  rubrics: React.ComponentProps<typeof CreateAssignmentForm>["rubrics"];
+}
+
 export const metadata = {
   title: "Buat tugas — Dexa Assessment",
 };
@@ -19,7 +26,7 @@ export default async function NewAssignmentPage({ params }: NewAssignmentPagePro
 
   const { classId } = await params;
 
-  const res = await fetchFromBackend(`/classes/${classId}`, {
+  const res = await fetchFromBackend<AssignmentClass>(`/classes/${classId}`, {
     userId: session.user.id,
     role: session.user.role,
   });

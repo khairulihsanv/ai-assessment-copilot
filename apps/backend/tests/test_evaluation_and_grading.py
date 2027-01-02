@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from fastapi import status
 
 
@@ -67,7 +69,7 @@ def test_finalize_grade_and_concurrency(client):
         json={
             "title": "Tugas 1",
             "instructions": "Buat fungsi login",
-            "dueDate": "2099-12-31T23:59:59Z",
+            "dueDate": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
             "maxScore": 100.0,
             "rubricId": rubric_id,
             "status": "PUBLISHED",
@@ -158,7 +160,7 @@ def test_student_cannot_finalize(client):
         json={
             "title": "Tugas Finalize",
             "instructions": "Test",
-            "dueDate": "2099-12-31T23:59:59Z",
+            "dueDate": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
             "maxScore": 100.0,
             "status": "PUBLISHED",
         },
@@ -277,7 +279,7 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
         json={
             "title": "Tugas 1: Analisis Konsensus Raft",
             "instructions": "Jelaskan mekanisme leader election dan log replication.",
-            "dueDate": "2099-12-31T23:59:59Z",
+            "dueDate": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
             "maxScore": 100.0,
             "rubricId": rubric1_id,
             "status": "PUBLISHED",
@@ -294,7 +296,7 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
         json={
             "title": "Tugas 2: Praktikum Sharding Database",
             "instructions": "Jelaskan strategi sharding key dan failover cluster.",
-            "dueDate": "2099-12-31T23:59:59Z",
+            "dueDate": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
             "maxScore": 100.0,
             "rubricId": rubric2_id,
             "status": "PUBLISHED",
@@ -311,7 +313,7 @@ def test_two_assignments_with_different_rubrics_in_same_class(client):
         json={
             "title": "Tugas 3: Latihan Mandiri Tanpa Rubrik",
             "instructions": "Kerjakan soal latihan mandiri bab 5.",
-            "dueDate": "2099-12-31T23:59:59Z",
+            "dueDate": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
             "maxScore": 100.0,
             "status": "PUBLISHED",
         },

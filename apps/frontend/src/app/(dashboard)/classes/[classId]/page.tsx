@@ -15,6 +15,20 @@ interface ClassDetailPageProps {
   params: Promise<{ classId: string }>;
 }
 
+interface ClassDetail {
+  id: string;
+  name: string;
+  description: string | null;
+  subject: string | null;
+  isArchived: boolean;
+  enrollmentKey: string;
+  dosenId: string;
+  dosen: { name: string };
+  assignments: ClassTask[];
+  rubrics: Rubric[];
+  enrollments: Enrollment[];
+}
+
 interface Rubric {
   id: string;
   title: string;
@@ -57,7 +71,7 @@ export default async function ClassDetailPage({ params }: ClassDetailPageProps) 
   if (!session?.user) redirect("/login");
 
   const { classId } = await params;
-  const res = await fetchFromBackend(`/classes/${classId}`, {
+  const res = await fetchFromBackend<ClassDetail>(`/classes/${classId}`, {
     userId: session.user.id,
     role: session.user.role,
   });

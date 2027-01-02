@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.enums import ClassRole, DocumentStatus, Role
 from app.models.models import (
@@ -27,6 +28,28 @@ from app.services.storage_service import content_disposition, storage
 logger = logging.getLogger(__name__)
 
 documents_router = APIRouter(prefix="/document-versions", tags=["documents"])
+
+DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_ALLOWED_DOWNLOAD_MIMES = {"application/pdf", DOCX_MIME_TYPE}
+
+
+def _canonical_doc_media_type(version: DocumentVersion) -> str:
+    """Serve only allowlisted document MIME types on download, never untrusted DB strings."""
+    if version.mimeType in _ALLOWED_DOWNLOAD_MIMES:
+        return str(version.mimeType)
+    orig = (version.originalName or "").lower()
+    if orig.endswith(".pdf"):
+        return "application/pdf"
+    if orig.endswith(".docx"):
+        return DOCX_MIME_TYPE
+    return "application/octet-stream"
+
+
+def _sanitize_error_detail(message: str) -> str:
+    base_url = settings.OLLAMA_BASE_URL.rstrip("/")
+    if base_url:
+        message = message.replace(base_url, "[internal]")
+    return message
 
 
 @documents_router.get("/{version_id}")
@@ -94,7 +117,7 @@ def download_document_version(
 
     return Response(
         content=file_bytes,
-        media_type=version.mimeType,
+        media_type=_canonical_doc_media_type(version),
         headers={"Content-Disposition": content_disposition("attachment", version.originalName or version.objectKey)},
     )
 
@@ -134,10 +157,16 @@ async def approve_document_version(
         orig_name_lower = (version.originalName or "").lower()
         if version.mimeType == "application/pdf" or orig_name_lower.endswith(".pdf"):
             ext = "PDF"
-        elif "word" in version.mimeType or orig_name_lower.endswith(".docx"):
+        elif version.mimeType == DOCX_MIME_TYPE or orig_name_lower.endswith(".docx"):
             ext = "DOCX"
         else:
-            ext = "TEXT"
+            version.extractionStatus = DocumentStatus.FAILED
+            version.errorMessage = "Format file dokumen acuan tidak didukung. Harap unggah file .pdf atau .docx."
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=version.errorMessage,
+            )
         text_content = extract_text_from_buffer(file_bytes, ext)
         if not text_content.strip():
             version.extractionStatus = DocumentStatus.FAILED
@@ -173,12 +202,13 @@ async def approve_document_version(
             emb_res = await generate_embedding_result(chunk.rawText)
             embeddings_to_insert.append((chunk, emb_res))
         except EmbeddingError as ee:
+            logger.warning("Embedding failed for document version %s: %s", version.id, _sanitize_error_detail(str(ee)))
             version.extractionStatus = DocumentStatus.FAILED
-            version.errorMessage = f"Gagal membuat embedding: {ee}"
+            version.errorMessage = f"Gagal membuat embedding: {_sanitize_error_detail(str(ee))}"
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"Layanan embedding gagal atau tidak tersedia: {ee}. Silakan coba lagi.",
+                detail="Layanan embedding gagal atau tidak tersedia. Silakan coba lagi.",
             ) from ee
         except Exception as e:
             version.extractionStatus = DocumentStatus.FAILED

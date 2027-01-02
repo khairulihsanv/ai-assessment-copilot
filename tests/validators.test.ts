@@ -1,21 +1,12 @@
-import { createClassSchema, createRubricSchema, joinClassSchema } from "@dexa/contracts";
+import {
+  createClassSchema,
+  createRubricSchema,
+  gradingResponseSchema,
+  joinClassSchema,
+  registerSchema,
+} from "@dexa/contracts";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 import { fileSizeToString, getInitials } from "@/shared/utils";
-
-const gradingResponseSchema = z.object({
-  perCriterion: z.array(
-    z.object({
-      criterionId: z.string(),
-      score: z.number().min(0),
-      reasoning: z.string(),
-      similarityScore: z.number().min(0).max(100).optional(),
-      classification: z.string().optional(),
-    }),
-  ),
-  suggestedTotalScore: z.number().min(0),
-  suggestedFeedback: z.string(),
-});
 
 describe("Grading Response Validator", () => {
   it("should accept valid AI payload", () => {
@@ -133,8 +124,7 @@ describe("Utility Functions", () => {
 });
 
 describe("Auth Validators", () => {
-  it("should accept valid registration with matching confirmPassword", async () => {
-    const { registerSchema } = await import("@/lib/validators/auth");
+  it("should accept valid registration with matching confirmPassword", () => {
     const valid = {
       name: "Budi Santoso",
       email: "budi@staff.uns.ac.id",
@@ -146,8 +136,7 @@ describe("Auth Validators", () => {
     expect(res.success).toBe(true);
   });
 
-  it("should reject registration if password and confirmPassword do not match", async () => {
-    const { registerSchema } = await import("@/lib/validators/auth");
+  it("should reject registration if password and confirmPassword do not match", () => {
     const invalid = {
       name: "Budi Santoso",
       email: "budi@staff.uns.ac.id",
@@ -162,8 +151,7 @@ describe("Auth Validators", () => {
     }
   });
 
-  it("should reject registration if password is less than 6 characters", async () => {
-    const { registerSchema } = await import("@/lib/validators/auth");
+  it("should reject registration if password is less than 6 characters", () => {
     const invalid = {
       name: "Budi Santoso",
       email: "budi@staff.uns.ac.id",

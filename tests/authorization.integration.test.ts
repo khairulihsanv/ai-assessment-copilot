@@ -37,7 +37,6 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
   let dosenId: string;
   let asistenId: string;
   let mahasiswa1Id: string;
-  let mahasiswa2Id: string;
   let classId: string;
   let assignmentId: string;
   let submission1Id: string;
@@ -134,7 +133,6 @@ describe("Integration Test: API Authorization (PostgreSQL Asli)", () => {
     dosenId = ids.dosen as string;
     asistenId = ids.asisten as string;
     mahasiswa1Id = ids.mahasiswa1 as string;
-    mahasiswa2Id = ids.mahasiswa2 as string;
     classId = ids.class as string;
     assignmentId = ids.assignment as string;
     submission1Id = ids.submission1 as string;

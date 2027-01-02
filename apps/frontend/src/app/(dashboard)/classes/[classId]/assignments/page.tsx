@@ -12,6 +12,14 @@ interface ClassAssignmentsPageProps {
   params: Promise<{ classId: string }>;
 }
 
+interface ClassAssignments {
+  id: string;
+  name: string;
+  dosenId: string;
+  assignments: ClassTask[];
+  _count: { enrollments: number };
+}
+
 export const metadata = {
   title: "Tugas kelas — Dexa Assessment",
 };
@@ -21,7 +29,7 @@ export default async function ClassAssignmentsPage({ params }: ClassAssignmentsP
   if (!session?.user) redirect("/login");
 
   const { classId } = await params;
-  const res = await fetchFromBackend(`/classes/${classId}`, {
+  const res = await fetchFromBackend<ClassAssignments>(`/classes/${classId}`, {
     userId: session.user.id,
     role: session.user.role,
   });

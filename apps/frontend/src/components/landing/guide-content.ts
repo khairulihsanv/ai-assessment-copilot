@@ -73,7 +73,7 @@ export const GUIDE: GuideRole[] = [
         y: 80,
         rows: [
           "Tenggat 20 Desember, 23.59",
-          "Jawaban: tulis, PDF, DOCX, foto",
+          "Jawaban: tulis, PDF, DOCX, PPTX, foto",
           "Rubrik normalisasi",
         ],
         caption:
@@ -140,14 +140,14 @@ export const GUIDE: GuideRole[] = [
       },
       {
         title: "Kumpulkan jawaban",
-        hint: "Tulis, PDF, DOCX, atau foto",
+        hint: "Tulis, PDF, DOCX, PPTX, atau foto",
         nav: "Tugas",
         crumb: "Tugas / Normalisasi",
         screen: "Kumpulkan Jawaban Tugas",
         target: "Kumpulkan Tugas",
         x: 64,
         y: 80,
-        rows: ["Tulis jawaban", "Unggah dokumen (PDF atau DOCX)", "Foto jawaban"],
+        rows: ["Tulis jawaban", "Unggah dokumen (PDF, DOCX, atau PPTX)", "Foto jawaban"],
         caption:
           "Pilih cara mengumpulkan. Untuk “Foto jawaban”, foto tiap halaman lalu periksa teks hasil bacaannya.",
       },

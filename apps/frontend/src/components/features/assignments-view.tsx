@@ -50,7 +50,6 @@ export interface ClassAssignmentPayload {
       status: string;
       createdAt?: string | Date;
     }>;
-    versions?: any[];
   }>;
   _count?: { submissions: number };
 }

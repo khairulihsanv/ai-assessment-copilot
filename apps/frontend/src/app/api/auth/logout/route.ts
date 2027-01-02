@@ -38,8 +38,15 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("[Logout BFF Error]:", error);
+    const isSecure =
+      process.env.COOKIE_SECURE !== "false" &&
+      process.env.NODE_ENV === "production" &&
+      (request.url.startsWith("https:") || request.headers.get("x-forwarded-proto") === "https");
     const response = NextResponse.json({ success: true });
     response.cookies.set("dexa_session", "", {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: "lax",
       path: "/",
       maxAge: 0,
     });

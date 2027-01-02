@@ -27,6 +27,7 @@ from app.routers import (
     telemetry_router,
 )
 from app.security.body_limit import BodySizeLimitMiddleware
+from app.security.headers import SecurityHeadersMiddleware
 from app.services import grading_jobs, job_recovery
 from app.services.observability import get_request_id, metrics_aggregator, record_error
 
@@ -82,6 +83,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # Refuse oversized bodies before an endpoint reads them into memory (SEC-06).
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_BODY_MB * 1024 * 1024)
+
+# Defensive headers on every backend response, including downloads, inline images, errors, and SSE.
+app.add_middleware(SecurityHeadersMiddleware, is_production=_is_production)
 
 # Added last so it is outermost: it times and logs every request, including CORS preflights and errors.
 app.add_middleware(RequestLogMiddleware)

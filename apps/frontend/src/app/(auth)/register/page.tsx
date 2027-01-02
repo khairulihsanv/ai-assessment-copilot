@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthAlert, AuthField } from "@/components/auth/auth-field";
+import { RolePreviews } from "@/components/role-previews";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { registerAction } from "@/server/services/auth-actions";
 import { cn } from "@/shared/utils";
@@ -177,6 +178,8 @@ export default function RegisterPage() {
           {loading ? "Mendaftarkan…" : "Daftar"}
         </button>
       </form>
+
+      <RolePreviews />
 
       <p className="text-center text-sm text-muted-foreground">
         Sudah punya akun?{" "}
