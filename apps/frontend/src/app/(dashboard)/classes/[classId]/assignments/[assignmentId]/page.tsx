@@ -19,6 +19,7 @@ import {
   submissionState,
 } from "@/shared/utils";
 import { FORMAT_LABEL, type SubmissionFormat } from "@/shared/utils/submission-format";
+import { releasedGrade } from "@/shared/utils/submission-state";
 
 interface AssignmentDetailPageProps {
   params: Promise<{ classId: string; assignmentId: string }>;
@@ -80,7 +81,7 @@ export const metadata = {
 function StatusBadge({ sub }: { sub: Submission }) {
   const state = submissionState(sub);
   if (state === "released") {
-    const grade = sub.grades.find((g) => g.id === sub.releasedGradeId);
+    const grade = releasedGrade(sub);
     return <Badge variant="decision">Nilai {formatScore(grade?.finalScore)}</Badge>;
   }
   if (state === "draft") {
@@ -374,9 +375,7 @@ function StudentWork({
   classId: string;
   assignmentId: string;
 }) {
-  const released = submission?.grades.find(
-    (g) => g.id === submission.releasedGradeId && g.status === "RELEASED",
-  );
+  const released = releasedGrade(submission);
 
   if (released) {
     return (

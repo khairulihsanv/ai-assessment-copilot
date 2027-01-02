@@ -30,3 +30,17 @@ export function oldestPending<T extends ReviewableSubmission>(subs: T[]): T | un
       undefined,
     );
 }
+
+/** A withdrawn or superseded revision must not appear as the published grade. */
+export function releasedGrade<T extends { id: string; status: string }>(
+  submission:
+    | {
+        releasedGradeId: string | null;
+        grades: T[];
+      }
+    | undefined,
+): T | undefined {
+  return submission?.grades.find(
+    (grade) => grade.id === submission.releasedGradeId && grade.status === "RELEASED",
+  );
+}
