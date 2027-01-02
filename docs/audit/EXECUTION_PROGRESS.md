@@ -369,3 +369,49 @@ Branch kerja: `feat/admin-panel` (berangkat dari `origin/master` `a50d818`). Per
 
 1. Tinjau hasil Fase 1 di branch `feat/admin-panel`.
 2. Bangun workspace website khusus admin **`apps/admin`** (Next.js 16 + BFF cookie `dexa_admin_session` terpisah + health probe live FE/BE) dengan 6 halaman: Command Center (`/`), Error Monitor (`/errors`), Log Book User (`/activity`), Arus User & Funnel (`/traffic`), Manajemen User CRUD (`/users`), dan Pengaturan AI & Antrean Job (`/ai`).
+
+
+---
+
+# Admin Panel Fase 2 — Website Khusus Admin `apps/admin` (2027-01-02)
+
+Branch kerja: `feat/admin-panel` (lanjutan dari `bea5934`). Perubahan lokal pemilik (`AGENTS.md`, `CLAUDE.md`, `docs/audit/DEPLOY_AND_SESSIONS_CHECK.md`, `docs/submission/`) tidak disentuh maupun di-commit.
+
+## Yang dibangun
+
+- **Workspace baru `apps/admin`** (Next.js 16 + Tailwind v4 + TanStack Query + Lucide, tanpa dependensi npm eksternal baru):
+  - Konfigurasi: `apps/admin/package.json`, `tsconfig.json`, `next.config.ts` (CSP & header keamanan ketat + `X-Robots-Tag: noindex, nofollow`), `postcss.config.mjs`, `.env.example`, `src/next-env.d.ts`.
+  - Sinkronisasi monorepo: `package-lock.json`, `tsconfig.json` root & `vitest.config.ts` (alias `@admin/*`), `.github/workflows/ci.yml` (`typecheck` + `build` untuk `apps/admin`).
+- **Auth & BFF terisolasi**:
+  - `apps/admin/src/server/auth.ts`: cookie terpisah `dexa_admin_session`, verifikasi HS256 & wajib `role === "ADMIN"`, `x-request-id` correlation.
+  - `apps/admin/src/proxy.ts`: CSRF guard (`isCrossSiteMutation`) + verifikasi HMAC WebCrypto wajib `ADMIN`.
+  - API routes: `/api/auth/login` (menolak `DOSEN`/`MAHASISWA` dengan 403 tanpa cookie), `/api/auth/logout`, `/api/auth/session`, `/api/admin/[...path]` (whitelist regex + meneruskan `409 dependencies`), `/api/health-probe` (ping paralel BE `/ready` & FE utama).
+- **UI Operasional & 6 Halaman Utama**:
+  - Shell & utilitas: `globals.css`, `layout.tsx`, `query-provider.tsx`, `admin-shell.tsx` (sidebar gelap + drawer mobile), `charts.tsx` (SVG/CSS murni), `lib/format.ts`, `lib/types.ts`.
+  - `/login`: login khusus Administrator.
+  - `/` (`Command Center`): live probe FE/BE/DB/AI + auto-refresh 30s, 6 KPI, error aktif & log terbaru.
+  - `/errors` (`Error Monitor`): filter sumber/status/severity/hari, panel detail dengan stack trace, korelasi `requestId` FE↔BE, tombol aksi `OPEN`/`ACKNOWLEDGED`/`RESOLVED`.
+  - `/activity` (`Log Book User`): filter role/aksi/status/`requestId`, pagination kronologis.
+  - `/traffic` (`Arus User`): funnel alur Dexa, grafik aktivitas harian, trafik HTTP per jam, top 15 endpoint, statistik OCR & AI.
+  - `/users` (`Manajemen User CRUD`): summary strip, pencarian/filter, modal tambah/edit/reset password/force logout/hapus (dengan peringatan `409 dependencies` + opsi aman Nonaktifkan Akun).
+  - `/ai` (`AI & Antrean Job`): 3 tab (Pengaturan AI + tes koneksi + usage/audit, Antrean Job & Evaluation Runs, Pemeliharaan Log prune).
+- **Tes & Dokumentasi Deploy**:
+  - `tests/admin-portal-routes.test.ts` (8 tes unit).
+  - `docs/devops/ADMIN_DEPLOYMENT.md` (panduan deploy Fase 3 Vercel + BE `alembic upgrade head` + smoke test).
+
+## Perintah yang dijalankan dan hasilnya
+
+| Perintah | Status | Hasil |
+|---|---|---|
+| `npm.cmd install --offline --no-audit --no-fund` | PASS | Workspace `apps/admin` terhubung (`added 1 package in 2s`) |
+| `npm.cmd run build -w packages/contracts` | PASS | sukses |
+| `npm.cmd run typecheck -w apps/frontend -w apps/admin` | PASS | bersih (0 error) |
+| `npx.cmd tsc --noEmit -p tsconfig.json` | PASS | bersih (setelah 5 API route `apps/admin` memakai import relatif ke `server/auth`) |
+| `npx.cmd vitest run` | PASS | 16 files, 96 passed (termasuk 8 tes baru `tests/admin-portal-routes.test.ts`) |
+| `npx.cmd biome check apps/admin tests/admin-portal-routes.test.ts` | PASS | 31 files checked, 0 error (9 file diformat otomatis via `biome check --write`) |
+| `npm.cmd run build -w apps/admin` | PASS | sukses (13 route: `/`, `/login`, `/errors`, `/activity`, `/traffic`, `/users`, `/ai`, BFF `/api/*`, `Proxy`) |
+
+## Catatan / NOT TESTED
+
+- `NOT TESTED`: uji browser end-to-end portal `apps/admin` terhadap backend live dan deploy produksi Vercel (`apps/admin`).
+- **Langkah berikutnya (Fase 3)**: ikuti `docs/devops/ADMIN_DEPLOYMENT.md` — deploy backend + `alembic upgrade head` di `3-25-155-129.sslip.io`, buat project Vercel baru dengan Root Directory `apps/admin`, isi env (`BACKEND_URL`, `FRONTEND_URL`, `INTERNAL_API_SECRET`, `COOKIE_SECURE=true`), lalu jalankan smoke test end-to-end.
