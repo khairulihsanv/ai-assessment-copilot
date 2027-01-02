@@ -1721,7 +1721,7 @@ def revert_finalize_grade(
     if current_user.role != Role.DOSEN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
-    # Locked like finalize_grade, so a withdrawal and a release cannot both pass the check.
+    # Older clients may still request withdrawal. Check ownership before returning the conflict.
     sub = db.query(Submission).filter(Submission.id == submission_id).with_for_update().first()
     if not sub or sub.assignment.class_.dosenId != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
@@ -1733,21 +1733,6 @@ def revert_finalize_grade(
         status_code=status.HTTP_409_CONFLICT,
         detail="Nilai yang sudah dirilis bersifat final dan tidak dapat ditarik kembali.",
     )
-
-    curr_grade = (
-        db.query(GradeRevision)
-        .filter(GradeRevision.id == req.expectedReleasedGradeId, GradeRevision.submissionId == submission_id)
-        .first()
-    )
-    if curr_grade:
-        curr_grade.status = "WITHDRAWN"
-        if req.reason:
-            curr_grade.changeReason = req.reason
-
-    sub.releasedGradeId = None
-    db.commit()
-
-    return {"success": True, "message": "Nilai berhasil ditarik kembali"}
 
 
 @submissions_router.get("/submissions/{submission_id}/file")
