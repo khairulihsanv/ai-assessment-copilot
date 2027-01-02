@@ -154,8 +154,14 @@ def test_ai_grading_stream_contract_and_draft_persistence(client, setup_eval_env
     env = setup_eval_env
     sub_id = env["submission"].id
 
-    res = client.get(
+    start_res = client.post(
         f"/submissions/{sub_id}/grade/stream",
+        headers={"Authorization": f"Bearer {env['dosen_token']}"},
+    )
+    assert start_res.status_code == 202
+
+    res = client.get(
+        f"/submissions/{sub_id}/grade/stream?attach=1",
         headers={"Authorization": f"Bearer {env['dosen_token']}"},
     )
     assert res.status_code == 200
@@ -210,12 +216,17 @@ def test_student_cannot_access_stream_or_ai_drafts(client, setup_eval_env, db_se
     env = setup_eval_env
     sub_id = env["submission"].id
 
-    # Student calling stream -> Forbidden (403)
+    # Student calling stream (GET or POST) -> Forbidden (403)
     res_stream = client.get(
         f"/submissions/{sub_id}/grade/stream",
         headers={"Authorization": f"Bearer {env['mhs_token']}"},
     )
     assert res_stream.status_code == 403
+    res_stream_post = client.post(
+        f"/submissions/{sub_id}/grade/stream",
+        headers={"Authorization": f"Bearer {env['mhs_token']}"},
+    )
+    assert res_stream_post.status_code == 403
 
     # Student calling POST grade -> Forbidden (403)
     res_post = client.post(

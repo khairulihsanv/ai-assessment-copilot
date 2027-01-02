@@ -220,7 +220,7 @@ async def generate_embeddings_batch(texts: list[str], allow_mock: bool | None = 
                 else:
                     # Never disguise a fallback as a real semantic embedding.
                     raise EmbeddingProviderUnavailableError(
-                        f"Layanan embedding Ollama ({settings.OLLAMA_BASE_URL}) tidak tersedia: {error}. "
+                        f"Layanan embedding Ollama tidak tersedia: {error}. "
                         "Vektor semantik nyata tidak dapat dibuat."
                     )
 

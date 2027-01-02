@@ -356,7 +356,10 @@ def test_grade_endpoint_returns_503_and_stores_nothing_when_offline(client, grad
 def test_stream_emits_error_and_stores_nothing_when_offline(client, graded_env, db_session, monkeypatch):
     _offline(monkeypatch)
     sub_id = graded_env["sub"].id
-    res = client.get(f"/submissions/{sub_id}/grade/stream", headers={"Authorization": f"Bearer {graded_env['token']}"})
+    headers = {"Authorization": f"Bearer {graded_env['token']}"}
+    start = client.post(f"/submissions/{sub_id}/grade/stream", headers=headers)
+    assert start.status_code == 202
+    res = client.get(f"/submissions/{sub_id}/grade/stream?attach=1", headers=headers)
     assert res.status_code == 200
     assert "event: error" in res.text
     assert "event: done" not in res.text
@@ -603,7 +606,8 @@ def test_failed_job_is_reported_once_after_the_stream(client, graded_env, monkey
     _offline(monkeypatch)
     sub_id = graded_env["sub"].id
     headers = {"Authorization": f"Bearer {graded_env['token']}"}
-    assert "event: error" in client.get(f"/submissions/{sub_id}/grade/stream", headers=headers).text
+    assert client.post(f"/submissions/{sub_id}/grade/stream", headers=headers).status_code == 202
+    assert "event: error" in client.get(f"/submissions/{sub_id}/grade/stream?attach=1", headers=headers).text
 
     first = client.get(f"/submissions/{sub_id}/grade/job", headers=headers).json()
     assert first["state"] == "failed"

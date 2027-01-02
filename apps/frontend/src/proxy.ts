@@ -51,16 +51,28 @@ export function isCrossSiteMutation(input: {
   origin: string | null;
   host: string | null;
   secFetchSite: string | null;
+  referer?: string | null;
 }): boolean {
   if (!input.pathname.startsWith("/api/") || SAFE_METHODS.has(input.method.toUpperCase()))
     return false;
   if (input.secFetchSite === "cross-site") return true;
-  if (!input.origin || input.origin === "null") return input.origin === "null";
-  try {
-    return new URL(input.origin).host !== input.host;
-  } catch {
-    return true;
+  if (input.origin === "null") return true;
+  if (input.origin) {
+    try {
+      return new URL(input.origin).host !== input.host;
+    } catch {
+      return true;
+    }
   }
+  // Fallback for older clients that omit Origin and Sec-Fetch-Site but send Referer.
+  if (input.referer) {
+    try {
+      return new URL(input.referer).host !== input.host;
+    } catch {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function proxy(request: NextRequest) {
@@ -73,6 +85,7 @@ export async function proxy(request: NextRequest) {
       origin: request.headers.get("origin"),
       host: request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? nextUrl.host,
       secFetchSite: request.headers.get("sec-fetch-site"),
+      referer: request.headers.get("referer"),
     })
   ) {
     return NextResponse.json({ error: "Permintaan lintas situs ditolak" }, { status: 403 });

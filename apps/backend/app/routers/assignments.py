@@ -1,4 +1,6 @@
 import hashlib
+import logging
+import re
 from typing import Any
 
 from fastapi import (
@@ -43,10 +45,67 @@ from app.schemas.assignment_schemas import (
 from app.security.dependencies import PURPOSE_REFERENCE_DOCUMENT, get_current_user, upload_user
 from app.security.rate_limit import rate_limit
 from app.services.chunker_service import chunk_text
-from app.services.extractor_service import extract_text_from_buffer
+from app.services.extractor_service import (
+    DocumentValidationError,
+    check_zip_package,
+    extract_text_from_buffer,
+)
 from app.services.storage_service import storage
 
+logger = logging.getLogger(__name__)
 assignments_router = APIRouter(tags=["assignments"])
+
+MAX_REFERENCE_FILE_BYTES = 10 * 1024 * 1024
+DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _sanitize_original_filename(filename: str | None, fallback: str = "document.pdf") -> str:
+    raw = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", "", raw).strip()
+    return (cleaned or fallback)[:255]
+
+
+def _validate_reference_document(filename: str | None, file_bytes: bytes) -> tuple[str, str, str]:
+    """Validate uploaded reference document before persisting it.
+
+    Returns ``(safe_original_name, canonical_mime_type, kind)``. Never trusts browser Content-Type.
+    """
+    if len(file_bytes) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File yang diunggah kosong")
+    if len(file_bytes) > MAX_REFERENCE_FILE_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ukuran file maksimal 10MB")
+
+    safe_name = _sanitize_original_filename(filename, fallback="")
+    lower = safe_name.lower()
+    if lower.endswith(".pdf"):
+        if not file_bytes.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="File bukan merupakan dokumen PDF yang valid",
+            )
+        return safe_name, "application/pdf", "PDF"
+    if lower.endswith(".docx"):
+        if not file_bytes.startswith(b"PK\x03\x04"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="File bukan merupakan dokumen DOCX yang valid",
+            )
+        try:
+            check_zip_package(file_bytes, "DOCX")
+        except DocumentValidationError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return safe_name, DOCX_MIME_TYPE, "DOCX"
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Format file tidak didukung. Harap unggah file .pdf atau .docx",
+    )
+
+
+def _reference_error_message(exc: Exception) -> str:
+    if isinstance(exc, DocumentValidationError):
+        return str(exc)
+    return "Gagal memproses dokumen. Pastikan file PDF/DOCX valid lalu coba lagi."
 
 
 def process_document_version_background(db_session_factory, version_id: str):
@@ -63,7 +122,8 @@ def process_document_version_background(db_session_factory, version_id: str):
         # Read file from storage
         file_bytes = storage.get_sync(version.objectKey)
 
-        ext = "PDF" if version.mimeType == "application/pdf" or version.originalName.endswith(".pdf") else "DOCX"
+        orig_name = (version.originalName or "").lower()
+        ext = "PDF" if version.mimeType == "application/pdf" or orig_name.endswith(".pdf") else "DOCX"
         text = extract_text_from_buffer(file_bytes, ext)
 
         if not text.strip():
@@ -90,12 +150,12 @@ def process_document_version_background(db_session_factory, version_id: str):
         db.commit()
     except Exception as e:
         db.rollback()
-        print(f"[Document Processing Error]: {e}")
+        logger.exception("Reference document processing failed for version %s", version_id)
         try:
             ver = db.query(DocumentVersion).filter(DocumentVersion.id == version_id).first()
             if ver:
                 ver.extractionStatus = DocumentStatus.FAILED
-                ver.errorMessage = str(e)
+                ver.errorMessage = _reference_error_message(e)
                 db.commit()
         except Exception:
             pass
@@ -689,11 +749,10 @@ async def upload_reference_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tugas tidak ditemukan")
 
     file_bytes = await file.read()
-    if len(file_bytes) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ukuran file maksimal 10MB")
+    safe_name, canonical_mime, _kind = _validate_reference_document(file.filename, file_bytes)
 
     checksum = hashlib.sha256(file_bytes).hexdigest()
-    object_key = storage.save_sync(file.filename or "document.pdf", file_bytes)
+    object_key = storage.save_sync(safe_name, file_bytes)
 
     source_enum = SourceType.ANSWER_KEY if sourceType == "ANSWER_KEY" else SourceType.MATERIAL
 
@@ -721,8 +780,8 @@ async def upload_reference_document(
         documentId=doc.id,
         versionNumber=next_ver_num,
         objectKey=object_key,
-        originalName=file.filename,
-        mimeType=file.content_type or "application/octet-stream",
+        originalName=safe_name,
+        mimeType=canonical_mime,
         checksum=checksum,
         size=len(file_bytes),
         extractionStatus=DocumentStatus.UPLOADED,

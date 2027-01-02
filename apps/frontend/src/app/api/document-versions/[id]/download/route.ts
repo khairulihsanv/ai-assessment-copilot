@@ -25,13 +25,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json(data, { status: res.status });
   }
 
+  const safeId = id.replace(/[^A-Za-z0-9._-]/g, "_") || "document";
   const buffer = await res.arrayBuffer();
   return new Response(buffer, {
     status: 200,
     headers: {
       "Content-Type": res.headers.get("Content-Type") || "application/octet-stream",
       "Content-Disposition":
-        res.headers.get("Content-Disposition") || `attachment; filename="${id}"`,
+        res.headers.get("Content-Disposition") || `attachment; filename="${safeId}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

@@ -128,7 +128,7 @@ export function useAIGradingStream(): UseAIGradingStreamReturn {
 
       return new Promise((resolve, reject) => {
         const base = `/api/submissions/${submissionId}/grade/stream`;
-        const url = `${base}${options?.attach ? "?attach=1" : ""}`;
+        const attachUrl = `${base}?attach=1`;
         submissionRef.current = submissionId;
         setGrading(true);
         setError(null);
@@ -181,8 +181,8 @@ export function useAIGradingStream(): UseAIGradingStreamReturn {
           });
 
           // Two kinds of "error": a server-sent `event: error` frame (has data),
-          // or a transport failure (no data). EventSource must never reconnect by itself:
-          // that would request the start URL again and begin a second draft.
+          // or a transport failure (no data). EventSource must never reconnect by itself
+          // against a start route; our reconnect always uses the read-only attach URL.
           eventSource.addEventListener("error", (e: Event) => {
             const data = (e as MessageEvent).data;
             if (typeof data === "string" && data) {
@@ -200,7 +200,7 @@ export function useAIGradingStream(): UseAIGradingStreamReturn {
             eventSource.close();
             eventSourceRef.current = null;
             if (!opened) {
-              void probeStreamError(streamUrl).then(fail);
+              void probeStreamError(attachUrl).then(fail);
               return;
             }
             // The connection dropped mid-draft (a long read hits the hosting time limit, or the
@@ -211,12 +211,35 @@ export function useAIGradingStream(): UseAIGradingStreamReturn {
             }
             setTimeout(() => {
               if (rejectCurrentRef.current !== reject) return; // cancelled meanwhile
-              connect(`${base}?attach=1`, reconnectsLeft - 1);
+              connect(attachUrl, reconnectsLeft - 1);
             }, RECONNECT_DELAY_MS);
           });
         };
 
-        connect(url, MAX_RECONNECTS);
+        if (options?.attach) {
+          connect(attachUrl, MAX_RECONNECTS);
+          return;
+        }
+
+        // Start via CSRF-protected POST; GET /grade/stream is strictly read-only.
+        void fetch(base, { method: "POST", cache: "no-store" })
+          .then(async (res) => {
+            if (rejectCurrentRef.current !== reject) return; // cancelled or reset while starting
+            if (!res.ok) {
+              if (res.status === 401) {
+                fail("Sesi Anda berakhir. Silakan masuk kembali.");
+                return;
+              }
+              const body = (await res.json().catch(() => ({}))) as unknown;
+              fail(getErrorMessage(body, `Layanan AI menolak permintaan (HTTP ${res.status}).`));
+              return;
+            }
+            connect(attachUrl, MAX_RECONNECTS);
+          })
+          .catch(() => {
+            if (rejectCurrentRef.current !== reject) return;
+            fail("Server tidak dapat dihubungi. Periksa koneksi lalu coba lagi.");
+          });
       });
     },
     [closeStream],

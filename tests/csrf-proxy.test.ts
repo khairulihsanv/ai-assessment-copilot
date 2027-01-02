@@ -45,4 +45,38 @@ describe("CSRF guard on BFF routes", () => {
   it("lets server-to-server calls without browser headers through", () => {
     expect(isCrossSiteMutation({ ...base, method: "POST", origin: null })).toBe(false);
   });
+  it("falls back to Referer when Origin and Sec-Fetch-Site are absent", () => {
+    expect(
+      isCrossSiteMutation({
+        ...base,
+        method: "POST",
+        origin: null,
+        referer: "https://dexa.example.com/classes/1",
+      }),
+    ).toBe(false);
+    expect(
+      isCrossSiteMutation({
+        ...base,
+        method: "POST",
+        origin: null,
+        referer: "https://untrusted.example/page",
+      }),
+    ).toBe(true);
+    expect(
+      isCrossSiteMutation({
+        ...base,
+        method: "POST",
+        origin: null,
+        referer: "https://dexa.example.com.untrusted.example/page",
+      }),
+    ).toBe(true);
+    expect(
+      isCrossSiteMutation({
+        ...base,
+        method: "POST",
+        origin: null,
+        referer: "not-a-valid-url",
+      }),
+    ).toBe(true);
+  });
 });

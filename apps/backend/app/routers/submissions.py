@@ -1239,7 +1239,7 @@ DRAFTED_CRITERIA_ESTIMATE = 4
 
 
 def _load_gradable_submission(submission_id: str, current_user: User, db: Session) -> _GradingContext | _RubricNeeded:
-    """Shared validation for POST /grade and GET /grade/stream."""
+    """Shared validation for POST /grade and POST /grade/stream."""
     sub = _load_owned_submission(submission_id, current_user, db)
 
     active_ver = db.query(SubmissionVersion).filter(SubmissionVersion.id == sub.activeVersionId).first()
@@ -1444,43 +1444,51 @@ async def _draft_job(loaded: _GradingContext | _RubricNeeded, job: grading_jobs.
     return await run_in_threadpool(_save_evaluation, ctx, result, reference_blocks)
 
 
-@submissions_router.get(
+@submissions_router.post(
     "/submissions/{submission_id}/grade/stream",
+    status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(rate_limit("ai-draft", max_requests=60, window_seconds=600))],
 )
-async def grade_submission_stream(
+async def start_grade_submission_stream(
     submission_id: str,
-    request: Request,
-    attach: bool = False,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Follow the draft of a submission, starting it unless ``attach`` is set.
+    """Start (or reuse) an AI draft background job. Clients follow progress via GET /grade/stream."""
+    loaded = _load_gradable_submission(submission_id, current_user, db)
+    criteria_count = len(loaded.criteria) if isinstance(loaded, _GradingContext) else DRAFTED_CRITERIA_ESTIMATE
+    job = grading_jobs.start(
+        submission_id,
+        lambda j: _draft_job(loaded, j),
+        expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * criteria_count,
+        owner_id=current_user.id,
+    )
+    return {"started": True, **job.snapshot()}
 
-    The draft runs as a background job: closing this stream leaves it running, and it is
-    saved when it finishes. ``attach`` is for a page that reopens and must not start a run.
+
+@submissions_router.get("/submissions/{submission_id}/grade/stream")
+async def grade_submission_stream(
+    submission_id: str,
+    request: Request,
+    attach: bool = True,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only SSE stream following an already-started AI draft job.
+
+    Safe GET: never starts a grading job or spends AI tokens (CSRF Low hardening).
+    Start the job first with ``POST /submissions/{submission_id}/grade/stream``.
     """
-    if attach:
-        _load_owned_submission(submission_id, current_user, db)
-        job = grading_jobs.get(submission_id)
-    else:
-        loaded = _load_gradable_submission(submission_id, current_user, db)
-        criteria_count = len(loaded.criteria) if isinstance(loaded, _GradingContext) else DRAFTED_CRITERIA_ESTIMATE
-        job = grading_jobs.start(
-            submission_id,
-            lambda j: _draft_job(loaded, j),
-            expected_tokens=TOKENS_PER_CRITERION_ESTIMATE * criteria_count,
-            owner_id=current_user.id,
-        )
+    _ = attach
+    _load_owned_submission(submission_id, current_user, db)
+    job = grading_jobs.get(submission_id)
 
     async def event_generator():
         if job is None:
             yield _sse("done", {"success": True, "aiEvaluation": None})
             return
         sent = 0
-        if attach:
-            sent = len(job.history)
-            yield _sse("status", job.snapshot())
+        yield _sse("status", job.snapshot())
         while True:
             for frame in job.history[sent:]:
                 sent += 1
@@ -1822,7 +1830,8 @@ def get_submission_page_image(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Halaman gambar tidak ditemukan")
 
     file_bytes = storage.get_sync(page.imageUrl)
-    media_type = page.mimeType or "image/jpeg"
+    allowed_image_mimes = {"image/jpeg", "image/png", "image/webp"}
+    media_type = page.mimeType if page.mimeType in allowed_image_mimes else "image/jpeg"
 
     return Response(
         content=file_bytes,

@@ -192,6 +192,7 @@ RULES: dict[tuple[str, str], set[str]] = {
     ("POST", "/submissions/{submission_id}/grade/cancel"): set(),
     ("GET", "/submissions/{submission_id}/grade/job"): set(),
     ("GET", "/submissions/{submission_id}/grade/stream"): set(),
+    ("POST", "/submissions/{submission_id}/grade/stream"): set(),
     ("GET", "/submissions/{submission_id}/pages/{page_number}/image"): {"author"},
     ("POST", "/submissions/{submission_id}/revert-finalize"): set(),
 }
@@ -592,6 +593,93 @@ def test_upload_with_fake_extension_is_refused(client, world):
         files={"file": ("jawaban.pdf", b"#!/bin/sh\nrm -rf /\n", "application/pdf")},
     )
     assert res.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "filename,content,content_type",
+    [
+        ("ref.html", b"<html><body>test</body></html>", "application/pdf"),
+        ("ref.svg", b"<svg></svg>", "application/pdf"),
+        ("ref.pdf", b"plain text not a pdf", "application/pdf"),
+        ("ref.docx", b"not a zip archive", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("empty.pdf", b"", "application/pdf"),
+    ],
+)
+def test_reference_document_rejects_invalid_format_or_spoofed_mime(
+    client, world, filename, content, content_type
+):
+    res = client.post(
+        _fill("/classes/{class_id}/assignments/{assignment_id}/reference-documents", world["ids"]),
+        headers={"Authorization": f"Bearer {_token(world['users']['owner'])}"},
+        files={"file": (filename, content, content_type)},
+    )
+    assert res.status_code == 400
+
+
+def test_reference_document_download_never_echoes_untrusted_mime(client, world, db_session):
+    from app.models.models import DocumentVersion
+    from app.services.storage_service import storage
+
+    sample = b"%PDF-1.4\n%test\n"
+    key = storage.save_sync("sample.pdf", sample)
+    try:
+        dv = db_session.query(DocumentVersion).filter(DocumentVersion.id == world["ids"]["version_id"]).one()
+        dv.objectKey = key
+        dv.mimeType = "text/html"
+        dv.originalName = "sample.bin"
+        db_session.commit()
+
+        res = client.get(
+            _fill("/document-versions/{version_id}/download", world["ids"]),
+            headers={"Authorization": f"Bearer {_token(world['users']['owner'])}"},
+        )
+        assert res.status_code == 200
+        assert res.headers["content-type"].startswith("application/octet-stream")
+        assert res.headers["x-content-type-options"] == "nosniff"
+        assert res.headers["content-disposition"].startswith("attachment;")
+    finally:
+        storage.delete_sync(key)
+
+
+def test_get_grade_stream_never_starts_a_job(client, world, db_session):
+    from app.services import grading_jobs
+
+    sub_id = world["ids"]["submission_id"]
+    grading_jobs.forget(sub_id)
+    res = client.get(
+        _fill("/submissions/{submission_id}/grade/stream", world["ids"]),
+        headers={"Authorization": f"Bearer {_token(world['users']['owner'])}"},
+    )
+    assert res.status_code == 200
+    assert '"aiEvaluation": null' in res.text
+    assert grading_jobs.get(sub_id) is None
+    assert db_session.query(EvaluationRun).filter(EvaluationRun.submissionId == sub_id).count() == 1
+
+
+def test_backend_security_headers_present_on_responses():
+    import asyncio
+
+    from app.security.headers import SecurityHeadersMiddleware
+
+    async def inner(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json")]})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    mw = SecurityHeadersMiddleware(inner, is_production=True)
+    asyncio.run(mw({"type": "http", "headers": []}, receive, send))
+    hdrs = {k.lower(): v for k, v in sent[0]["headers"]}
+    assert hdrs[b"x-content-type-options"] == b"nosniff"
+    assert hdrs[b"x-frame-options"] == b"DENY"
+    assert hdrs[b"referrer-policy"] == b"strict-origin-when-cross-origin"
+    assert b"max-age=" in hdrs[b"strict-transport-security"]
 
 
 # ---------------------------------------------------------------------------
